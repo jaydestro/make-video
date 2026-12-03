@@ -82,14 +82,14 @@ Describe the voice you want, for example **“warm and conversational, like some
 | Setting | Choose |
 | --- | --- |
 | Screen shape | **Landscape** (wide, default) or **portrait** (vertical). |
-| Captions in the picture | **On** (always visible, default), **off** (subtitle file only), or **both** (a captioned MP4 and a clean MP4). |
+| Caption delivery | **Both** a burned-caption MP4 and a clean MP4 with separate subtitles. No choice needed. |
 | Length and audience | Optional. Default: 90-120 seconds including the ending hold, for the audience implied by the page. |
 | Languages | What should viewers hear and read? Narration and captions default to the source language, not your device locale. You can request translated phrase captions, e.g. English audio with Arabic subtitles. |
 | Call to action | Optional. What should viewers do next? Give an action (e.g. "Try the query"), a destination URL, both, or "none". Your CTA appears on the closing card. |
 
-One reply is enough: **“Portrait, both, about 45 seconds, for beginners. CTA: try the query in your own container.”** After that, the agent takes over. **Every MP4 gets its own SRT subtitle file and JPEG thumbnail**, including previews and videos with captions turned off. Choosing *both* produces two complete sets of three files using the same narration and layout.
+One reply is enough: **“Portrait, about 45 seconds, for beginners. CTA: try the query in your own container.”** After that, the agent takes over. Both cuts use the same narration and animated scenes; only the caption overlay changes. **Every MP4 gets its own SRT subtitle file and JPEG thumbnail.** Ask for “clean only” or “burned only” if you need just one.
 
-To skip even the setup, specify shape, captions and CTA in the request (e.g. `portrait, captions off, CTA: none`), or say `Use make-video: yolo <URL> use defaults`. Label a separate CTA link with `CTA:` so it stays distinct from the source URL.
+To skip even the setup, specify shape and CTA in the request (e.g. `portrait, CTA: none`), or say `Use make-video: yolo <URL> use defaults`. Label a separate CTA link with `CTA:` so it stays distinct from the source URL.
 
 ## What you need on the computer that renders the video
 
@@ -134,7 +134,14 @@ ffmpeg -nostdin -v error -n -ss 0.5 -i make-video-check.mp4 -frames:v 1 -c:v mjp
 
 Expect an H.264 video stream at 320x180, an AAC audio stream, and a JPEG. You can delete the two `make-video-check` files afterward. If FFmpeg reports an unknown encoder, choose a build with the named encoder enabled.
 
+### Where to find your video
+
+Videos never display slide numbers. For product videos in YOLO mode, the skill looks up the owner's logo and design guidelines and uses official artwork where permitted. If it cannot establish permission, it uses the product name in plain text instead.
+
+For a video made with the skill, open `.local/videos/<project-name>/v1/` under the folder where you started the job. **`final`** contains the MP4, subtitles and thumbnail; **`assets`** contains the script, narration, timings, artwork and render helpers. Edit `HANDOFF.md` at the version root to request changes. Each revision gets a new version folder. The delivery message gives you the full paths to paste into File Explorer. The fixed printing demo uses its own `out/printing/` layout.
+
 ### Voice and permissions
+For keyless Azure narration, say **“Set up Foundry for narration”** or **“Use my Foundry deployment for this video.”** The skill can create or reuse a Foundry account and text-to-speech deployment, grant the narrator access through Microsoft Entra ID, and generate the narration WAV. You choose the Azure target and approve provisioning and speech costs; setup alone does not send your script.
 
 The skill prefers models and tools that can generate expressive, natural-sounding speech. It checks phrasing on a sentence from the script; it won't substitute a robotic voice just because one is installed. **For YOLO, set up and authorize your narration route before starting.** A cloud API key alone is not consent to send the script or incur charges.
 
