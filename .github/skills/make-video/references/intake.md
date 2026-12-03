@@ -4,6 +4,8 @@ Ask **one plain-language question per turn**, save each answer, then continue. D
 
 1. **Start here:** "What should the video be based on? Paste a web URL or some text, point me to a document or script, or tell me the topic." If only a topic is supplied, offer to draft from it; don't demand a URL. Never ask a user to send a password for a private page.
 2. **Viewer and outcome:** "Who's watching, and what's the one thing they should understand or do afterward?" Use a concrete example from their material when suggesting a focus. Ask one language question if unanswered: **"What language should viewers hear, and what language should they read in the captions?"** Offer the source language for both. Do not infer language from the computer's locale.
+
+   **Choose a video template next.** Once you know the source and viewer's goal, recommend one of the interview templates below and offer the nearest alternative. Explain the difference using the user's material: “A walkthrough would let viewers follow the setup at their keyboard. A product demo would show the same feature working and spend less time on setup. Which fits your audience?” Show the full list if asked. If they already named a type, use it without asking again. Accept “custom” or “you choose.” Save the selected type and whether it was chosen or delegated in `brief.json`; use its beats in the scene outline. This choice sets story structure, not the visual style asked about later.
 3. **Call to action (optional):** "Is there a specific next step or link you want viewers to leave with? An action, a URL, both, or 'none' is fine." Skip this question if already answered.
 4. **Helpful extras:** Create the project's `drop-assets` folder and show its copyable absolute native path. Ask: "You can drop pictures, clips, music or a voice recording there. Is there anything you'd like me to use or avoid?" Accept placement notes, pronunciations, exact wording or "skip". If files are already there, acknowledge them by name instead of asking the user to attach them again.
 5. **Where it will play:** Ask where they will show it. Recommend a length, orientation and caption style. Include both a burned-caption MP4 and a clean MP4 with separate subtitles without asking them to choose.
@@ -11,6 +13,20 @@ Ask **one plain-language question per turn**, save each answer, then continue. D
 7. **Creative direction:** Read the source before asking about style. Offer two feasible treatments for the same key moment and recommend one for this audience. For a recipe: "I'd show a close-up of the dough stretching so viewers can see when it's ready. Another option is a clean animation comparing under-kneaded and ready dough. Which direction feels right, or should I choose?" Accept a different look, a brand guide, a reference, or a request for slides. Don't imply footage is available before checking rights.
 8. **Let the user set the details or delegate them:** Ask once: "Any details you'd like to direct yourself: the pace and movement, brand colors or type, captions, or music? I can choose the rest." Follow up only on details they select, one question per turn. Describe a concrete choice rather than asking for technical settings: brisk cuts versus a slower demonstration, short yellow word highlights versus a different readable treatment, or narration alone versus a permitted music bed. "Choose the rest" skips further creative questions, not required permissions or plan approval. Keep sharp imagery, purposeful motion, readable captions and rights checks as production responsibilities, not interview questions.
 9. **Move into production:** Record explicit choices separately from delegated ones in `brief.json`. Show the draft narration and a short scene outline together; illustrate the chosen look and pace with the opening shot and one spoken cue. Collect feedback on the actual material. Review the prepared audio, preview and exact final plan as needed, without asking them to reconfirm unchanged creative choices.
+
+### Interview templates
+
+| Video type | Use it when the viewer needs to… | Default sequence of shots |
+| --- | --- | --- |
+| How-to walkthrough | Repeat a task independently | Show the finished result, establish the starting conditions, demonstrate the essential steps in order, then show how to check the result. |
+| Product demo | See a capability solve a real problem | Open on the user's problem, follow one action in the product, then hold on the observable result. |
+| Concept explainer | Understand how or why something works | Start with a concrete question, animate the mechanism behind it, then apply it to a second example supported by the source. |
+| Comparison or decision guide | Choose between options | Establish the decision criteria, show the options performing the same task, then explain the tradeoff that matters to this audience. |
+| Executive briefing | Understand a change and its implications | Lead with what changed, show the strongest supporting evidence, then explain the impact and any decision the brief calls for. |
+| Case study or story | Follow what happened in a particular situation | Establish the people or setting, show the obstacle and response, then close on the documented outcome. |
+| Announcement or invitation | Understand what's new or why to participate | Open on the news or event in context, show who it matters to and why, then give confirmed practical details and the supplied next step, if any. |
+
+Use these as starting points, not slide layouts or fixed scripts. Omit unsupported beats; never manufacture a comparison, statistic, customer story or CTA to fill a slot. Preserve supplied narration, source scope, and explicit creative choices. This menu is for guided interviews; do not interrupt YOLO to pick a template.
 
 ### Comparing voice samples
 
@@ -20,9 +36,11 @@ If they opt in, use the [voice and consent rules](voice.md). Generate up to thre
 
 Save a numbered shortlist in the private project with each clip's path, plain-language label, actual voice/model and delivery settings. Link each playable file beside its number and label, then pause: **"Which one should narrate? Reply with the number or name."** On the next turn or resume, match replies like "2", "the second one", or "the warmer one" against that saved list. If the match is unique, persist that exact voice and settings in the brief, acknowledge it briefly and go straight to the next unanswered interview item or production step. Don't ask "Are you sure?" or replay the choices. Clarify only an ambiguous or out-of-range pick. Selecting a sample chooses the voice, not new spending or approval of the finished take.
 
-## YOLO: one URL, one quick setup, then take over
+## YOLO: one URL, then take over
 
-For a **new standalone job**, validate the URL, then present **one short form** before production. If forms are unavailable, ask for a single reply with the same choices. Use plain language, prefill any choices already supplied and never ask for them twice:
+YOLO delegates the operator's choices; it does not skip art direction. Apply the [viewer test](visuals.md#viewer-test-before-the-full-render) to the source before locking the plan. A tutorial is a story structure, not a visual template.
+
+For a **new standalone job**, validate the URL and proceed directly to production. For each choice use the explicit request first, then a saved workspace preference, then the defaults below. A naming instruction, an inline option, or an omitted field is not a request for setup. Do not ask the user to confirm defaults.
 
 | Quick setup field | Choices and default |
 | --- | --- |
@@ -33,7 +51,7 @@ For a **new standalone job**, validate the URL, then present **one short form** 
 | Language (no decision needed) | Use the article's language. Honor an explicit override such as "Spanish audio, English captions"; don't ask for a language otherwise. |
 | Call to action (optional) | "What should viewers do next? Add an action, a link, or both." Blank or "none" means no CTA. |
 
-Make "use defaults" a one-reply shortcut. Skip the form if shape and CTA (including "none") are already specified, or the user explicitly says "use defaults". Keep supplied choices and default the rest. Otherwise wait for the **one** answer; do not make a second pass for skipped optional fields. Record the selected orientations, dimensions and variant count in the brief and proceed.
+Only if the user explicitly asks to choose settings first (for example, `show setup`), present one short form or ask for one reply. Prefill resolved choices and never ask twice. Otherwise `yolo <URL>` and `yolo <URL> use defaults` behave identically. Record the resolved choices and their sources in the brief without waiting for a reply.
 
 **After setup, do not interview, solicit creative approvals, or wait for another reply.** Don't publish or upload the result.
 

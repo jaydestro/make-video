@@ -33,14 +33,14 @@ Try `/make-video voices` to hear the prerecorded gallery: [Heart](voices/af_hear
 Paste this into agent chat, substituting your public article URL:
 
 ```text
-/make-video yolo https://www.seriouseats.com/new-york-style-pizza use defaults
+/make-video yolo https://www.seriouseats.com/new-york-style-pizza
 ```
 
-`use defaults` skips the setup form. The agent follows the article's subject and language. Unless you saved different preferences, it targets 90–120 seconds and makes both landscape and portrait versions, each with a captioned MP4 and a clean MP4. Each video has an SRT, WebVTT, and JPEG thumbnail beside it. The delivery also includes the full transcript and poster/embed alt text. The storyboard preview, accuracy notes and detailed QA report stay in the versioned work folder.
+YOLO starts without asking for setup. Add options after the URL to override individual defaults, or add `show setup` if you want to choose first. The agent follows the article's subject and language. Unless you saved different preferences, it targets 90–120 seconds and makes both landscape and portrait versions, each with a captioned MP4 and a clean MP4. Each video has an SRT, WebVTT, and JPEG thumbnail beside it. The delivery also includes the full transcript and poster/embed alt text. The storyboard preview, accuracy notes and detailed QA report stay in the versioned work folder.
 
 | If you want to… | Type in chat |
 | --- | --- |
-| Direct the story, look, or voice | `/make-video interview` — answer one question at a time, or say “choose the rest.” |
+| Direct the story, look, or voice | `/make-video interview` — get a recommended [video template](.github/skills/make-video/references/intake.md#interview-templates), choose another, or say “choose the rest.” You can also start with a type: `/make-video interview: how-to walkthrough`. |
 | Change just this cut | Add `portrait, 45 seconds, CTA: none` after the URL. |
 | Remember a choice for new videos in this workspace | `/make-video prereqs save defaults: Foundry narration, choose the voice per article` |
 | Inspect or reset those choices | `/make-video prereqs show defaults` or `/make-video prereqs clear defaults` |

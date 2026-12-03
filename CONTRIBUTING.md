@@ -49,8 +49,7 @@ issues privately to the maintainers, not by opening a public issue with details.
    Verify `LICENSE`, the fixture NOTICE and external dependency license links.
 2. Verify both the README's direct-file prompt in a clean checkout and native
    discovery in the host(s) being tested. With no source, the interview should
-   ask for one; with an explicit URL quick start, it should give one format
-   check, not the interview. In the demo delivery folder, say "I updated the
+   ask for one; with a YOLO URL, it should start without a setup prompt. In the demo delivery folder, say "I updated the
    handoff" before editing it (expect no new render), then add "Hold the closing
    credit one second longer." Repeat the prompt: expect 16 seconds, unchanged
    words and caption timings, a new handoff, and the original 15-second cut

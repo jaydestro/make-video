@@ -7,7 +7,7 @@ compatibility: A finished video requires permitted exportable narration and tool
 
 # Make a narrated video
 
-Install or attach this whole folder, including `references/`. Work in the current chat: the user supplies a topic, source or brief, not renderer code. **Generate and run the project's own production files.** Do not ask for Python scripts, a renderer checkout, a template project or another agent. Do not fetch a scaffold as a substitute for generating one. If a small helper is useful, write it into the private project using a shell or language already available on that machine. There is no required Python or Node environment.
+Install or attach this whole folder, including `references/`. Work in the current chat: the user supplies a topic, source or brief, not renderer code. **Generate and run the project's own production files.** Do not ask the user to supply Python scripts, a renderer checkout, a template project or another agent. Do not fetch a scaffold as a substitute for generating one. If a small helper is useful, write it into the private project using a shell or language already available on that machine. There is no required Python or Node environment.
 
 ## Choose the mode before doing intake
 
@@ -20,12 +20,14 @@ Read the user's request, not just slash-command arguments. A skill picker select
 | "Set up Foundry for narration" without a video request | Follow the optional Foundry setup in the voice reference. Stop after the authorized setup; do not start an interview or synthesize a sample without permission. |
 | "I updated the handoff", "the handoff has been updated", or `update [path]` | Revise from the edited `HANDOFF.md` as described in the delivery reference. This takes precedence over URL detection or new-project intake. |
 | `interview` or "interview me for a new video" | Start the guided interview for a **new** video. If source material is supplied too, use it and skip the source question. |
-| `yolo <URL>` or "turn this URL into a video" | Start a **new** URL video. Show the quick setup in the intake reference, then take over. Options may follow the URL in plain language. |
-| A single public HTTPS URL | Start the same YOLO quick setup, even if a different project was active. |
+| `yolo <URL>` or "turn this URL into a video" | Start a **new** URL video without a setup prompt. Honor inline instructions and use defaults for the rest. Show setup only if explicitly requested. |
+| A single public HTTPS URL | Start the same no-prompt YOLO flow, even if a different project was active. |
 | No further request | Start the interview. Do not guess that the user wants to resume the last video. |
 | A brief, script, or explicit resume/revision request | Use the supplied inputs or named project. Ask only for missing decisions; do not reinterpret a URL embedded in a revision request as a new YOLO job. |
 
 Only video jobs need a brief. `prereqs` and `voices` never start intake, search for a handoff, or change the active video. These are chat requests, not shell commands. Record the video mode in its brief. In explicit YOLO mode, require one public HTTPS source URL. Parse a separately labeled `CTA:` link as the viewer's destination, not a second source to fetch. If the source URL is missing or invalid, show a host-neutral example: `Use make-video: yolo <public HTTPS URL> [format choices] [CTA: action or link]`.
+
+**Assign subagents on every invocation.** After routing, launch a subagent for a concrete task within that mode; do not wait for the user to request delegation. For a new video, resume or revision, assign independent work such as visuals/rendering and captions/QA to separate subagents. For an interview or a standalone lookup, delegate only an in-scope task, such as assessing the supplied source or checking which voices are available; do not start production early. Give each worker its inputs, permitted actions, output paths and a stopping point. The main agent owns the conversation, permissions, integration and final gate. If the host cannot launch subagents, disclose that limitation and continue only the stages it supports; never report an assignment that did not happen.
 
 Use the tools exposed in **this session**. No particular editor, shell, plugin or model API is required. On hosted agents (for example Copilot on GitHub, Claude, ChatGPT, Cursor or Microsoft Copilot), do not assume slash-command discovery, access to the user's computer, persistent storage, model downloads, voice generation or playback. If there is no skill picker, the user can provide the whole skill folder as workspace or chat context. Treat the product name as neither a capability nor an authorization.
 
@@ -46,6 +48,8 @@ Resolve links relative to this installed folder. Read the applicable procedures 
 The [worked example](references/examples.md) illustrates the contract; its topic, timing and creative choices are not defaults. Apply the gate to the actual encoded deliverables in every mode. A delegated choice is not user approval. Report a failed measurement as failed, and an unavailable check as unverified. Neither qualifies as Ready.
 
 ## Final gate
+
+Run the [viewer test](references/visuals.md#viewer-test-before-the-full-render) on the actual shots. Also check the spoken opening and ending, a pronunciation-sensitive passage and two word changes in each burned orientation. Technical stream checks alone cannot clear these editorial gates.
 
 ```text
 [ ] facts traceable to a source or run
