@@ -7,7 +7,7 @@ export function writePrintingHandoff(directory, language, { featured = false } =
   const words = readFileSync(new URL('./en.srt', import.meta.url), 'utf8').trim()
     .split(/\r?\n\r?\n/).flatMap(cue => cue.split(/\r?\n/).slice(2)).join(' ');
   const files = variants.map(([label, dir]) =>
-    `- ${label}: [Video](${dir}video.mp4) / [Subtitles](${dir}captions.srt) / [Thumbnail](${dir}thumbnail.jpg)`);
+    `- ${label}: [Video](${dir}video.mp4) / [Subtitles](${dir}captions.srt)${featured ? '' : ` / [WebVTT](${dir}captions.vtt)`} / [Thumbnail](${dir}thumbnail.jpg)`);
   const text = `# The shapes of letters - video handoff
 
 Edit this file, save it, then tell your agent: **I updated the handoff.**

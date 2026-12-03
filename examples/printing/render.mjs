@@ -51,6 +51,8 @@ for (const variant of ['clean', 'burned']) {
   ff('-n', '-ss', '7', '-i', mp4, '-frames:v', '1', '-q:v', '2', jpg);
   const sub = path.join(picture, variant, 'captions.srt');
   copyFileSync(path.join(cwd, 'source.srt'), sub);
+  const vtt = path.join(picture, variant, 'captions.vtt');
+  ff('-n', '-i', sub, '-c:s', 'webvtt', vtt);
   ff('-i', mp4, '-f', 'null', '-');
   ff('-i', jpg, '-f', 'null', '-');
   const media = probe('-count_frames', '-show_streams', '-show_format', mp4);
@@ -63,6 +65,8 @@ for (const variant of ['clean', 'burned']) {
   const packets = probe('-show_packets', sub).packets;
   assert.deepEqual(packets.map(p => [Number(p.pts), Number(p.duration)]), [[0, 5266], [5266, 7020]]);
   assert.equal(readFileSync(sub, 'utf8'), srt);
+  assert.deepEqual(probe('-show_packets', vtt).packets.map(p => [p.pts, p.duration]),
+    packets.map(p => [p.pts, p.duration]));
 }
 
 // Inspect the subtitle band, not the whole scene: only burned should contain text there.
@@ -81,6 +85,6 @@ for (const t of [2, 8]) {
 const handoff = writePrintingHandoff(delivery, language);
 console.log(`Verified ${language} captions, 15 s, 450 frames, H.264/AAC.\nAssets: ${cwd}`);
 for (const variant of ['clean', 'burned']) {
-  console.log(['video.mp4', 'captions.srt', 'thumbnail.jpg'].map(f => path.join(picture, variant, f)).join('\n'));
+  console.log(['video.mp4', 'captions.srt', 'captions.vtt', 'thumbnail.jpg'].map(f => path.join(picture, variant, f)).join('\n'));
 }
 console.log(`Editable handoff: ${handoff}`);

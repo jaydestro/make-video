@@ -1,0 +1,16 @@
+{
+  "title": "Moonshift",
+  "score": "Original procedural synth-funk composition; no loops, samples, or stock music.",
+  "key": "D major",
+  "bpm": 120,
+  "meter": "4/4",
+  "voice": "Synthetic stock Kokoro-82M af_heart, en-us, speed 1.0, local ONNX CPU; no gallery recordings.",
+  "engine": "0.6.1",
+  "numpy": "2.5.4",
+  "onnxruntime": "1.32.0",
+  "models": {
+    "kokoro-v1.0.onnx": "beb0d1848dee9a49da392cc3df26958d46cfa35d321edf434f52949153f0df3a",
+    "voices-v1.0.bin": "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d"
+  },
+  "duck_db": -12
+}

@@ -37,7 +37,7 @@ test('a bilingual render hands off both cuts and preserves edits separately from
   assert.equal(directory, path.join(workspace, '.local', 'printing', 'completed', 'v1'));
   const { text, links } = readDelivery(directory);
   for (const cut of ['clean', 'burned']) {
-    for (const asset of ['video.mp4', 'captions.srt', 'thumbnail.jpg']) {
+    for (const asset of ['video.mp4', 'captions.srt', 'captions.vtt', 'thumbnail.jpg']) {
       assert.ok(links.includes(`landscape/${cut}/${asset}`));
     }
   }

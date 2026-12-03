@@ -219,6 +219,8 @@ def execute(options):
     (work / "script.txt").write_text(LINE + "\n", encoding="utf-8")
     (work / "scenes.ass").write_text(scene(font), encoding="utf-8")
     (staged / "captions.srt").write_text(srt, encoding="utf-8")
+    vtt = f"WEBVTT\n\n{stamp(start).replace(',', '.')} --> {stamp(end).replace(',', '.')}\n{LINE}\n"
+    (staged / "captions.vtt").write_text(vtt, encoding="utf-8")
     mp4, jpg = staged / "video.mp4", staged / "thumbnail.jpg"
     run(ff + ["-f", "lavfi", "-i", "color=c=0x101D2A:s=1280x720:r=30", "-f", "wav", "-i", source,
               "-vf", "ass=scenes.ass", "-af", f"adelay={DELAY}:all=1,apad", "-t", "5",
@@ -246,6 +248,8 @@ def execute(options):
         raise ValueError(f"Pulse movement not detected: {motion}")
     if (staged / "captions.srt").read_text(encoding="utf-8") != srt:
         raise ValueError("SRT round-trip failed.")
+    if (staged / "captions.vtt").read_text(encoding="utf-8") != vtt:
+        raise ValueError("WebVTT round-trip failed.")
     report = dict(voice=voice, font=str(font_file), streams=streams, caption_ms=[start, end],
                   encoded_speech_ms=bounds, source_peak_dbfs=source_peak, encoded_peak_dbfs=encoded_peak,
                   container_seconds=float(probe["format"]["duration"]), pulse_mean_pixel_changes=motion,
@@ -253,7 +257,7 @@ def execute(options):
     (work / "verification.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     staged.rename(final)
     print(json.dumps(report, indent=2))
-    for path in (final / "video.mp4", final / "thumbnail.jpg", final / "captions.srt", work / "verification.json"):
+    for path in (final / "video.mp4", final / "thumbnail.jpg", final / "captions.srt", final / "captions.vtt", work / "verification.json"):
         print(path)
 
 
