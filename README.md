@@ -2,7 +2,7 @@
 
 A portable [Agent Skill](https://agentskills.io) for creating, resuming, and revising narrated videos in ordinary chat. **The whole skill is [one Markdown file](.github/skills/make-video/SKILL.md).** Your coding agent writes the scenes, prepares narration and captions, and runs the render. You don't need to supply renderer code.
 
-**No Azure subscription, cloud speech account or API key is required.** Try the offline example below before choosing a voice for your own material.
+**No Azure subscription, cloud speech account or API key is required.** Start with `/make-video prereqs` to make a five-second narrated, animated **Hello, world!** on this machine, or `/make-video voices` to hear the stock voices before installing anything.
 
 **Start in any file-capable coding agent:** Open a clone or unzipped copy of this repository as your workspace. Paste this into **agent chat**, not a terminal:
 
@@ -27,7 +27,7 @@ Download or clone this repository, then open a terminal in its root. With [FFmpe
 node examples/printing/render.mjs
 ```
 
-The included human voice explains how handwriting influenced early printing. The example creates a **15-second clean MP4 and a captioned MP4**, plus `captions.srt` and `thumbnail.jpg` beside each, and a shared editable `HANDOFF.md`. The command prints their paths under a new `out/printing/` run. No agent login, network calls, packages, model downloads or credentials are used by the demo.
+The included human voice explains how handwriting influenced early printing. The example creates a **15-second clean MP4 and a captioned MP4**, plus `captions.srt` and `thumbnail.jpg` beside each, and a shared editable `HANDOFF.md`. The command prints absolute paths under `.local/printing/completed/vN/`. No agent login, network calls, packages, model downloads or credentials are used by the demo.
 
 Try `node examples/printing/render.mjs ar` for **English narration with Arabic captions**. Default captions are English. Both demonstration tracks use measured phrase boundaries, not word highlights. [Recording credits, transcripts and reuse terms](examples/printing/NOTICE.md). Node is only for this optional demo and smoke test, **not** a skill requirement.
 
@@ -62,6 +62,8 @@ Once the skill is loaded, use ordinary language in any agent. In a checkout with
 
 | Type this | What happens |
 | --- | --- |
+| `/make-video prereqs` | Check this render machine; try a five-second animated, narrated proof and get its absolute path, or specific ways to fix a missing prerequisite. |
+| `/make-video voices` | Hear six local voices, select one, find more, or explore a hosted provider. Auditioning the bundled WAVs requires no TTS setup. |
 | `Use make-video. Interview me for a new video.` | Answer one question at a time, starting with a web URL, document, script, pasted text or topic. The agent recommends the technical settings. |
 | `Use make-video: yolo https://science.nasa.gov/eclipses/` | Answer one format check, then let the agent write, narrate, render and verify. A source URL alone after the skill name means the same thing. |
 | `Resume my printing video from its saved brief. Change only the closing card.` | Reuse the saved material, preserve the previous delivery, and create a new revision. |
@@ -75,19 +77,32 @@ The agent compares your edits to the delivered cut, keeps everything else, and c
 
 ### Choosing a narrator in the interview
 
+**Listen first:** these six synthetic voices from Kokoro v1 all say **“Hi, thanks for using the make-video skill.”** Open the WAV directly from the `voices` directory or use the links. They form the starting shortlist, not six separate engine installations.
+
+| Voice | Local model voice ID | Sample (relative to this checkout) |
+| --- | --- | --- |
+| Heart | `af_heart` | [voices/af_heart.wav](voices/af_heart.wav?raw=true) |
+| Bella | `af_bella` | [voices/af_bella.wav](voices/af_bella.wav?raw=true) |
+| Nicole | `af_nicole` | [voices/af_nicole.wav](voices/af_nicole.wav?raw=true) |
+| Michael | `am_michael` | [voices/am_michael.wav](voices/am_michael.wav?raw=true) |
+| Fenrir | `am_fenrir` | [voices/am_fenrir.wav](voices/am_fenrir.wav?raw=true) |
+| George | `bm_george` | [voices/bm_george.wav](voices/bm_george.wav?raw=true) |
+
+[Install these voices, reproduce the samples, or find more](voices/README.md). Local inference has no per-use speech fee. If you prefer a managed service, [Foundry setup and listening guide](providers/foundry.md) covers the billed option and how to audition its actual deployment.
+
 Describe the voice you want, for example **“warm and conversational, like someone showing a friend around.”** When the agent offers samples, say **yes** to hear available voices read the same line, or **“you choose”** to skip the comparison. After listening, reply **“2”** or **“the warmer one.”** The agent saves your pick and continues without a second confirmation. If you supplied a recording and asked to use it, it keeps that narrator.
 
 ### What YOLO asks
 
 | Setting | Choose |
 | --- | --- |
-| Screen shape | **Landscape** (wide, default) or **portrait** (vertical). |
+| Screen shape | **Both** landscape (wide) and portrait (vertical) by default. Choose just one to narrow delivery. |
 | Caption delivery | **Both** a burned-caption MP4 and a clean MP4 with separate subtitles. No choice needed. |
 | Length and audience | Optional. Default: 90-120 seconds including the ending hold, for the audience implied by the page. |
 | Languages | What should viewers hear and read? Narration and captions default to the source language, not your device locale. You can request translated phrase captions, e.g. English audio with Arabic subtitles. |
 | Call to action | Optional. What should viewers do next? Give an action (e.g. "Try the query"), a destination URL, both, or "none". Your CTA appears on the closing card. |
 
-One reply is enough: **“Portrait, about 45 seconds, for beginners. CTA: try the query in your own container.”** After that, the agent takes over. Both cuts use the same narration and animated scenes; only the caption overlay changes. **Every MP4 gets its own SRT subtitle file and JPEG thumbnail.** Ask for “clean only” or “burned only” if you need just one.
+One reply is enough: **“Portrait, about 45 seconds, for beginners. CTA: try the query in your own container.”** With defaults, you get **four videos**: landscape and portrait, each with a burned-caption and a clean cut. They share the narration; each orientation has its own layout. **Every MP4 gets its own SRT and JPEG thumbnail.** Ask for “clean only” or “burned only” to narrow caption delivery.
 
 To skip even the setup, specify shape and CTA in the request (e.g. `portrait, CTA: none`), or say `Use make-video: yolo <URL> use defaults`. Label a separate CTA link with `CTA:` so it stays distinct from the source URL.
 
@@ -124,28 +139,20 @@ ffmpeg -hide_banner -h filter=ass
 
 Both tools should print versions, and the last command should describe the **ass** filter. If it reports an unknown filter, use a build with **libass** enabled.
 
-**Optional one-second encode test:** Run these in an empty, writable folder. They create a blue picture and a test tone, not a narrated video:
-
-```text
-ffmpeg -nostdin -v error -n -f lavfi -i color=c=navy:s=320x180:r=30 -f lavfi -i sine=frequency=440:sample_rate=48000 -af apad -t 1 -c:v libx264 -pix_fmt yuv420p -c:a aac make-video-check.mp4
-ffprobe -v error -show_entries stream=codec_type,codec_name,width,height -of compact make-video-check.mp4
-ffmpeg -nostdin -v error -n -ss 0.5 -i make-video-check.mp4 -frames:v 1 -c:v mjpeg make-video-check.jpg
-```
-
-Expect an H.264 video stream at 320x180, an AAC audio stream, and a JPEG. You can delete the two `make-video-check` files afterward. If FFmpeg reports an unknown encoder, choose a build with the named encoder enabled.
+**Prove it works:** use `/make-video prereqs`. In this checkout you can also run `python scripts/prereqs.py`. The check should produce actual spoken words, visible motion, an MP4 you can play, an SRT and a thumbnail, not just report installed executable names. It must not install a voice, sign in, or bill a provider without permission.
 
 ### Where to find your video
 
 Videos never display slide numbers. For product videos in YOLO mode, the skill looks up the owner's logo and design guidelines and uses official artwork where permitted. If it cannot establish permission, it uses the product name in plain text instead.
 
-For a video made with the skill, open `.local/videos/<project-name>/v1/` under the folder where you started the job. **`final`** contains the MP4, subtitles and thumbnail; **`assets`** contains the script, narration, timings, artwork and render helpers. Edit `HANDOFF.md` at the version root to request changes. Each revision gets a new version folder. The delivery message gives you the full paths to paste into File Explorer. The fixed printing demo uses its own `out/printing/` layout.
+Open **`.local/<video-name>/completed/v1/`** under the folder where you started the job. Each orientation and caption treatment has its own folder, for example `landscape/burned/video.mp4` with `captions.srt` and `thumbnail.jpg` beside it. Edit `HANDOFF.md` in the completed version to request changes. Inputs and helpers live separately in **`.local/<video-name>/assets/v1/`**. Revisions use `v2`, `v3`, and so on. The delivery message gives you full Windows paths to paste into File Explorer.
 
 ### Voice and permissions
 For keyless Azure narration, say **“Set up Foundry for narration”** or **“Use my Foundry deployment for this video.”** The skill can create or reuse a Foundry account and text-to-speech deployment, grant the narrator access through Microsoft Entra ID, and generate the narration WAV. You choose the Azure target and approve provisioning and speech costs; setup alone does not send your script.
 
 The skill prefers models and tools that can generate expressive, natural-sounding speech. It checks phrasing on a sentence from the script; it won't substitute a robotic voice just because one is installed. **For YOLO, set up and authorize your narration route before starting.** A cloud API key alone is not consent to send the script or incur charges.
 
-For **new synthetic narration with no speech account**, follow the [local Piper recipe](examples/local-voice/README.md): install a CPU engine in a private environment, fetch a checksum-pinned English voice once, audition a sentence, then generate a full WAV and phrase-timed SRT offline. Or bring your own permitted recording and timings. Hosted speech services are optional; no specific provider is preferred.
+For **new synthetic narration with no speech account**, start with the [local voice gallery](voices/README.md) or the [alternative Piper recipe](examples/local-voice/README.md). You can also bring a permitted recording with timings. Foundry is the default **hosted** option, with `gpt-4o-mini-tts` preselected where supported. Other hosted services require local provider documentation and separate consent.
 
 After the format check, YOLO makes no further creative requests. It does not install software, bypass host permissions or approve new spending for you. If an essential prerequisite is missing, it saves the draft and reports exactly what is missing instead of delivering a silent or incorrectly narrated MP4.
 

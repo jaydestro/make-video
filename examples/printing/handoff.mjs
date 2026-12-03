@@ -2,8 +2,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 export function writePrintingHandoff(directory, language, { featured = false } = {}) {
-  const source = featured ? '../' : '';
-  const variants = featured ? [['Captioned', '']] : [['Clean', 'clean/'], ['Captioned', 'burned/']];
+  const source = featured ? '../' : `../../assets/${path.basename(directory)}/`;
+  const variants = featured ? [['Captioned', '']] : [['Clean', 'landscape/clean/'], ['Captioned', 'landscape/burned/']];
   const words = readFileSync(new URL('./en.srt', import.meta.url), 'utf8').trim()
     .split(/\r?\n\r?\n/).flatMap(cue => cue.split(/\r?\n/).slice(2)).join(' ');
   const files = variants.map(([label, dir]) =>
@@ -39,7 +39,7 @@ ${words}
 ## Files
 
 ${files.join('\n')}
-- Sources: [Narration](${source}narration.wav) / [Scene artwork and timing](${source}scenes.ass) / [Timed caption text](${featured ? 'captions.srt' : 'source.srt'}) / [Recording credits](${source}NOTICE.md)
+- Sources: [Narration](${source}narration.wav) / [Scene artwork and timing](${source}scenes.ass) / [Timed caption text](${featured ? 'captions.srt' : `${source}source.srt`}) / [Recording credits](${source}NOTICE.md)
 `;
   const editable = path.join(directory, 'HANDOFF.md');
   const snapshot = path.join(directory, 'as-delivered');

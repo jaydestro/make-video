@@ -16,7 +16,7 @@ space for the Piper and ONNX Runtime packages. No script text is sent online.
 py -3.12 -m venv .voice-env
 .\.voice-env\Scripts\python.exe -m pip install piper-tts==1.4.2
 .\.voice-env\Scripts\python.exe examples\local-voice\voice.py fetch .local\voices
-.\.voice-env\Scripts\python.exe examples\local-voice\voice.py say .local\voices examples\local-voice\garden.txt out\garden-audition --audition
+.\.voice-env\Scripts\python.exe examples\local-voice\voice.py say .local\voices examples\local-voice\garden.txt .local\garden\assets\v1\audition --audition
 ```
 
 **macOS or Linux**
@@ -25,11 +25,11 @@ py -3.12 -m venv .voice-env
 python3.12 -m venv .voice-env
 ./.voice-env/bin/python -m pip install 'piper-tts==1.4.2'
 ./.voice-env/bin/python examples/local-voice/voice.py fetch .local/voices
-./.voice-env/bin/python examples/local-voice/voice.py say .local/voices examples/local-voice/garden.txt out/garden-audition --audition
+./.voice-env/bin/python examples/local-voice/voice.py say .local/voices examples/local-voice/garden.txt .local/garden/assets/v1/audition --audition
 ```
 
-Listen to `out/garden-audition/narration.wav`. If the voice and delivery fit,
-repeat the `say` command with a **new output directory** such as `out/garden-take`
+Listen to `.local/garden/assets/v1/audition/narration.wav`. If the voice and delivery fit,
+repeat the `say` command with a **new output directory** such as `.local/garden/assets/v1/take`
 and omit `--audition`. After `fetch`, synthesis works offline: the helper verifies
 both model-file hashes and loads only those local files. It writes one PCM
 `narration.wav` and a matching **phrase-timed** `captions.srt`. Try a different

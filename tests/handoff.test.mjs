@@ -34,10 +34,11 @@ test('a bilingual render hands off both cuts and preserves edits separately from
   const file = log.match(/^Editable handoff: (.+)$/m)?.[1].trim();
   assert.ok(file, 'Render must report the editable file to the user');
   const directory = path.dirname(file);
+  assert.equal(directory, path.join(workspace, '.local', 'printing', 'completed', 'v1'));
   const { text, links } = readDelivery(directory);
   for (const cut of ['clean', 'burned']) {
     for (const asset of ['video.mp4', 'captions.srt', 'thumbnail.jpg']) {
-      assert.ok(links.includes(`${cut}/${asset}`));
+      assert.ok(links.includes(`landscape/${cut}/${asset}`));
     }
   }
   assert.match(text, /Captions: Arabic translation/);
