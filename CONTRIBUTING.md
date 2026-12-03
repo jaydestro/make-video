@@ -1,6 +1,6 @@
 # Contributing
 
-Keep the installed skill self-contained in `.github/skills/make-video/SKILL.md`.
+Keep the installed skill self-contained in `.github/skills/make-video/`. Ship `SKILL.md` and its required `references/` directory together.
 Examples and release checks may use optional tools but must not become production
 dependencies. Keep generic examples independent of any cloud provider or account.
 Document the source and redistribution rights of all new fixtures.

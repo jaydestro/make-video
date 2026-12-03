@@ -1,0 +1,44 @@
+# Production quality contract
+
+Use this contract for every video and revision. It supplements the mode-specific consent, rights, creative and delivery rules; it does not authorize spending or change a locked input.
+
+## Establish evidence before recording
+
+In `work/vN/accuracy-notes.txt`, map each substantive spoken or visible claim, command, output and number to its scene and either an observed run or a version-matched citation. For runs, record tool, version, non-secret run ID (or local capture filename), and the relevant output. For documentation, record source URL, version and section or passage for **every** claim. Check the version actually shown; remove unavailable commands, fields and options. Never invent plausible output. Keep secrets and personal data out of captures and notes.
+
+Distinguish **real**, **condensed**, and **illustrative** material. A reconstruction can illustrate a real command and evidenced result; it is not evidence itself. Mark omitted terminal or code output in place with `…`, preserving order and meaning; never make omissions look like executable syntax. Record what was omitted or illustrated in the notes, not a production overlay.
+
+## Lock words, then plan the shots
+
+User-supplied narration is verbatim, not raw material for a rewrite. If wording, facts, brand spelling or runtime are a concern, identify the passage and ask before changing it. Keep official names exactly as supplied in narration, titles, captions and metadata; clarify inconsistent or uncertain names once. Keep pronunciation respellings or supported SSML in the synthesis input only. These writing constraints apply **only to agent-written copy**: short sentences for the ear; no parenthetical asides or negative parallelism ("not X, but Y").
+
+For demos, follow one scenario from problem to resolution and end with visible proof. Explain why the steps matter; cut detours. Preserve the source's form for other stories. Include a short opening roadmap only when it helps. Give each step its own segment, time slot and single point. Review a storyboard or contact sheet **before** the full render; record the decision and keep the preview in `work/vN/`.
+
+## Build stages
+
+Support `speech`, `music`, `previews`, `render`, `mux`, `validate`, and `all` as named stages of the project's build. `all` orchestrates them in dependency order; it is not permission to bypass guided approvals. Reuse unchanged verified artifacts on revision.
+
+| Stage | Required outcome |
+| --- | --- |
+| `speech` | Synthesize connected sentences **per segment**, saving each take and timing so one can be retaken. Do not splice a supplied human recording; mark its segment bounds instead. Test-listen to every segment, especially symbols, acronyms, joins and names. When viewers need orientation, start speech 0.40–0.55 s after the visual cut; otherwise use the material's natural pacing. Leave room for a breath or pause when needed. Do not clip or speed up speech to fit. |
+| `music` | Honor the user's choice; otherwise decide music or silence from the material. Record rights and the decision, including silence. Under speech, keep music at least 20 dB below voice, comparing isolated stems over the same voiced interval after gain/ducking. Lower the bed about another 4 dB under dense text. Avoid vocals under speech; suitable percussion is fine. |
+| `previews` | Check the storyboard, hardest shot and real take before final rendering. For any informative highlight, pair color with a non-color cue, e.g. underline the active word without changing its layout or outline an active control. Add a label only when it clarifies meaning. Where useful, start dissolves around 180 ms and ease scrolls over about 350 ms. No flashing; honor reduced motion. |
+| `render` / `mux` | Compose each orientation, then combine picture and approved audio. Deliver clean and burned cuts by default. Keep burned phrases high contrast and at most two lines. Warn in the handoff that turning on player subtitles over burned words will double the captions. |
+| `validate` | Measure narration alone **and** the decoded final mix for every distinct encode. Verify segment bounds, accessibility artifacts, and the final gate. Retake or recompose failed segments, realign dependent captions and repeat affected checks. |
+
+## Measure audio and segment fit
+
+| Signal | Integrated loudness | Maximum true peak |
+| --- | --- | --- |
+| Narration alone, after processing | −16 LUFS ±1 (−17 to −15 inclusive) | −3 dBTP |
+| Final mix, decoded from each delivered MP4 | −16 LUFS ±1 | −5 dBTP |
+
+Measure the whole signal. With FFmpeg, run `ffmpeg -hide_banner -i INPUT -map 0:a:0 -af loudnorm=I=-16:TP=-5:LRA=11:print_format=json -f null -`. Read `input_i` and `input_tp` (the measured input, **not** the filter's predicted output). Use the narration ceiling for the stem. `ebur128=peak=true` or a native meter reporting equivalent integrated LUFS and true peak also works. Ordinary waveform peaks, a requested normalization target, and stream metadata are not measurements. Fix and remeasure any out-of-range result.
+
+In `work/vN/qa-report.json` record build status, evidence/notes and, per output, path, measured duration, fps, audio codec, integrated LUFS and true peak; include the corresponding narration measurements. Per segment, record name, visual slot `[start,end)` in seconds, measured speech start/end on the same timeline, lead-in, and `overrun = max(0, speechEnd - slotEnd)`. Fail if speech starts before its slot or if **any** overrun is positive; check before rounding for display. Record listening, provenance, storyboard and accessibility results. Write the report even for failed/incomplete builds: mark unavailable measurements null with a reason. Do not claim a pass. If listening or measurements are unavailable, return review material as **Needs review**, not Ready.
+
+## Package the viewer's files
+
+Each delivered cut has its MP4, matched WebVTT and SRT, and poster thumbnail. In `completed/vN/` also deliver `transcript.txt` (the complete actual narration), poster and embed alt text (e.g. `alt-text.txt`, keyed by asset and orientation), and the editable handoff with relative links. Poster text describes the actual image; embed text identifies the video and what the viewer learns. Share files across cuts only when the content is identical. Verify transcript and same-language caption coverage against the take; verify translated captions against the intended meaning and intervals.
+
+Keep the reviewed storyboard preview, `accuracy-notes.txt` and `qa-report.json` in `work/vN/`, not duplicated beside every MP4. Retain the existing hash snapshots and verification records. The handoff can point to the working evidence for maintainers.

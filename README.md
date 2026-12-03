@@ -14,7 +14,7 @@ copilot
 
 **Using another workspace?** Copy the [make-video folder](.github/skills/make-video) into `.github/skills/` for Copilot, `.claude/skills/` for Claude Code, or `.agents/skills/` for Codex or Cursor. Reload skills or start a new chat. After updating this checkout, use `/skills reload` in Copilot CLI.
 
-**Using a hosted chat without a skill picker?** Attach [SKILL.md](.github/skills/make-video/SKILL.md) and say `Follow this skill to make a narrated video.` The session needs exportable speech, a renderer, and a way to return files to deliver an MP4. A text-only session can still prepare a script and storyboard.
+**Using a hosted chat without a skill picker?** Provide the [whole skill folder](.github/skills/make-video), including `references/`, and say `Follow this skill to make a narrated video.` The session needs exportable speech, a renderer, and a way to return files to deliver an MP4. A text-only session can still prepare a script and storyboard.
 
 ## 2. Check narration and rendering
 
@@ -36,7 +36,7 @@ Paste this into agent chat, substituting your public article URL:
 /make-video yolo https://www.seriouseats.com/new-york-style-pizza use defaults
 ```
 
-`use defaults` skips the setup form. The agent follows the article's subject and language. Unless you saved different preferences, it targets 90–120 seconds and makes both landscape and portrait versions, each with a captioned MP4 and a clean MP4. Each video has an SRT, WebVTT, and JPEG thumbnail beside it.
+`use defaults` skips the setup form. The agent follows the article's subject and language. Unless you saved different preferences, it targets 90–120 seconds and makes both landscape and portrait versions, each with a captioned MP4 and a clean MP4. Each video has an SRT, WebVTT, and JPEG thumbnail beside it. The delivery also includes the full transcript and poster/embed alt text. The storyboard preview, accuracy notes and detailed QA report stay in the versioned work folder.
 
 | If you want to… | Type in chat |
 | --- | --- |
