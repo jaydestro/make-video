@@ -15,17 +15,19 @@ Read the user's request, not just slash-command arguments. A skill picker select
 
 | Request after selecting the skill | Action |
 | --- | --- |
-| `prereqs` or "check video readiness" | Inspect the actual rendering environment, offer viable speech routes, then run the five-second proof with the selected, authorized route. |
-| `voices`, `voices more` or `voices <name>` | Open the voice gallery in the readiness reference, show more choices or look up that voice. Stop there; this is not casting for an active project. |
+| `help` | Return only the [keyword glossary](#keyword-glossary) and stop. Do not start intake, look up projects or defaults, run a proof, or render anything. |
+| `onboarding` or "check video readiness" | Follow the [workspace setup interview](references/readiness.md). Inspect this host, help the user choose preferences, and prove only the selected, authorized route. Show/save/clear defaults alone never runs a proof. |
+| `voices`, `voices more` or `voices <name>` | Follow the readiness reference for the chosen narration provider. If no provider was chosen or saved, ask local or Foundry first. Browse only; do not install or synthesize. |
 | "Set up Foundry for narration" without a video request | Follow the optional Foundry setup in the voice reference. Stop after the authorized setup; do not start an interview or synthesize a sample without permission. |
 | "I updated the handoff", "the handoff has been updated", or `update [path]` | Revise from the edited `HANDOFF.md` as described in the delivery reference. This takes precedence over URL detection or new-project intake. |
-| `interview` or "interview me for a new video" | Start the guided interview for a **new** video. If source material is supplied too, use it and skip the source question. |
+| An idea in the user's own words, `interview`, or "interview me for a new video" | Start guided creation. Treat their description as the starting brief; ask only the next unanswered question. Use any supplied assets or source URL as inputs to the interview, not a reason to switch modes. |
 | `yolo <URL>` or "turn this URL into a video" | Start a **new** URL video without a setup prompt. Honor inline instructions and use defaults for the rest. Show setup only if explicitly requested. |
+| `yolo` without a URL, including a reply to the mode chooser | Ask for the public HTTPS article URL and any optional directions in one reply. A URL alone is enough. |
 | A single public HTTPS URL | Start the same no-prompt YOLO flow, even if a different project was active. |
-| No further request | Start the interview. Do not guess that the user wants to resume the last video. |
+| No further request | Open the host's **single-select** control with the prompt **“Full interview or YOLO?”** and two choices: **Full interview — create from your idea** (`interview`) and **YOLO — turn an article into a video** (`yolo`). In Copilot CLI use `ask_user` with one string field and two `oneOf` choices, not a free-text field. On text-only hosts accept a numbered choice or mode name. Wait for an explicit selection; cancellation or no answer starts nothing. Route the selection directly without asking for confirmation. |
 | A brief, script, or explicit resume/revision request | Use the supplied inputs or named project. Ask only for missing decisions; do not reinterpret a URL embedded in a revision request as a new YOLO job. |
 
-Only video jobs need a brief. `prereqs` and `voices` never start intake, search for a handoff, or change the active video. These are chat requests, not shell commands. Record the video mode in its brief. In explicit YOLO mode, require one public HTTPS source URL. Parse a separately labeled `CTA:` link as the viewer's destination, not a second source to fetch. If the source URL is missing or invalid, show a host-neutral example: `Use make-video: yolo <public HTTPS URL> [format choices] [CTA: action or link]`.
+Only video jobs need a brief. `onboarding` and `voices` never start intake, search for a handoff, or change the active video. These are chat requests, not shell commands. Record the video mode in its brief. In explicit YOLO mode, require one public HTTPS source URL. Parse a separately labeled `CTA:` link as the viewer's destination, not a second source to fetch. If the source URL is invalid, explain why and ask for a replacement; retain any directions already supplied.
 
 **Assign subagents on every invocation.** After routing, launch a subagent for a concrete task within that mode; do not wait for the user to request delegation. For a new video, resume or revision, assign independent work such as visuals/rendering and captions/QA to separate subagents. For an interview or a standalone lookup, delegate only an in-scope task, such as assessing the supplied source or checking which voices are available; do not start production early. Give each worker its inputs, permitted actions, output paths and a stopping point. The main agent owns the conversation, permissions, integration and final gate. If the host cannot launch subagents, disclose that limitation and continue only the stages it supports; never report an assignment that did not happen.
 
@@ -35,7 +37,29 @@ Use the tools exposed in **this session**. No particular editor, shell, plugin o
 
 If a stage is unavailable, complete independent stages with the resources present. For example, return a valid voice file even if this session cannot encode video; if it cannot synthesize, return the script, delivery direction, pronunciation notes and storyboard without inventing timings. Package these and the resume step as a downloadable workspace artifact when possible, or provide the text in chat if files are unavailable. For hosted deliveries lead with accessible artifact links rather than a path on an ephemeral runner; for a local checkout give copyable native paths. Do not upload to another service or call a partial result a finished video.
 
+## Keyword glossary
+
+Type `/make-video` alone to choose **Full interview** or **YOLO**, or name the mode directly.
+
+**`interview` — make a video from your idea.** Type `/make-video interview` and describe what you want viewers to learn, feel, or do. The agent helps you shape the story and write the narration, one question at a time. Your words are enough. Bring photos, clips, a logo, or a recording if they help tell your story.
+
+**`yolo` — turn an article into a video.** Choose YOLO to be prompted for the URL and optional directions, or supply both up front: `/make-video yolo <public HTTPS URL> [optional directions]`. The agent uses the page as its source and makes the creative choices without an interview. A bare URL after `/make-video` does the same thing.
+
+| When to use it | After `/make-video`, type | What it does |
+| --- | --- | --- |
+| Any time | `help` | Shows this usage guide without starting work. |
+| Automatic, after the URL | `show setup` | Choose settings for this video before it starts. |
+| Automatic, after the URL | `CTA: <action or link>` | Add a call to action. In guided mode, just say what viewers should do next. |
+| First use or a setup change | `onboarding` | Set reusable preferences for this workspace and check video readiness. Optional: skip setup to use defaults and supply missing details per video. |
+| Workspace preferences | `onboarding show defaults` / `onboarding save defaults: <preferences>` / `onboarding clear defaults` | View, save, or clear preferences for future videos here. Does not change existing cuts. |
+| Browse before choosing a voice | `voices` / `voices more` / `voices <name or ID>` | List, expand or look up voices for your chosen provider. Local Kokoro previews are not installed voices; Foundry choices depend on your model. |
+| Optional provider setup | `Set up Foundry for narration` | Configure Microsoft Foundry narration. Provisioning and paid speech require permission. |
+| Unfinished video | `resume <project>` | Continue where you left off. |
+| Delivered video | `update [path to HANDOFF.md]` (or `I updated the handoff`) | Make a revised cut from the edited handoff without replacing the original. |
+
 ## Required reading by stage
+
+**English narration is the tested default.** Another spoken language is a request to qualify a specific voice on the selected provider, not a supported default. Follow the [language check](references/readiness.md#check-the-requested-spoken-language); do not promise or render the full take until that check passes. Never translate a supplied script or substitute English without permission. Caption language is independent.
 
 Resolve links relative to this installed folder. Read the applicable procedures before acting; if a required reference is missing, report an incomplete install rather than guessing. On resume, use the saved brief, plan and QA evidence, not chat memory.
 

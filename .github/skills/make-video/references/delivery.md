@@ -51,6 +51,14 @@ Release as **Ready** only when required checks pass. On failure, repair the affe
 
 ### Write the editable handoff
 
+#### Freeze the interview brief
+
+For a guided video, turn the working `brief.json` into a human-readable `assets/vN/BRIEF.md` for final plan review. Include the audience, intended takeaway and CTA, source material, agreed story and creative choices, languages, formats and caption treatments. Distinguish user requirements from delegated choices. Link by relative path to this version's exact script, storyboard, original inputs, recorded audio, timings, scene sources and `plan.json`, as applicable. Never rely on chat history, the current drop folder or a mutable URL to recover a locked input.
+
+Include a short **Rebuild this version** section with the actual working directory relative to the project, tools and versions used, and the commands or native-renderer steps to run against that snapshot. Reuse the saved takes rather than synthesizing them again. Explain how to check input hashes against the plan, write outputs to a fresh directory, and verify them. Name any dependency that cannot be archived; don't promise an exact rebuild without it. Keep credentials and spending consent out.
+
+Freeze the reviewed brief on plan approval, before rendering; later edits to the working brief or handoff never rewrite it. A revised guided cut gets its own brief under the new version. At delivery verify its links against the snapshot, link it from the editable handoff and give the user both paths (downloadable artifacts on hosted agents). Repeat the interview's short edit/save/**I updated the handoff** instructions beside the handoff link, not just inside the file.
+
 Every **completed delivery**, including YOLO and revisions, also needs one UTF-8 `HANDOFF.md` covering its variants. Write `completed/vN/HANDOFF.md` for the new layout, separate from locked sources (retain the recorded layout for legacy projects). Start with **"Edit this file, save it, then tell your agent: I updated the handoff."** Populate it from the *verified cut*, not an empty template or the initial proposal:
 
 - **Changes for the next cut:** Leave space for plain-language requests. Explain that the user can also edit a setting, a script line or a scene below; no JSON, commands or timecodes are required.
@@ -58,6 +66,8 @@ Every **completed delivery**, including YOLO and revisions, also needs one UTF-8
 - **This cut:** Project and version, audience, takeaway, format, duration including hold, caption variants/languages, voice and delivery, CTA action and exact destination (or none).
 - **Narration and scenes:** The actual spoken words, whether locked to a recording, and a short numbered scene list with approximate times, on-screen text, visuals and relevant assets. Identify which variants differ.
 - **Files:** Relative links to each final MP4, SRT, VTT and thumbnail, and the sources needed to revise them (scene sources, recording, timing and rights/credits). Keep credentials and unrelated private paths out. Verify the links resolve from the handoff.
+
+For social exports, list each delivered format directory once in both the handoff and delivery message, with its dimensions and all selected placements it serves. For example: "`portrait` contains the 1080x1920 video and caption files for TikTok, YouTube Shorts and LinkedIn vertical." Use actual directory paths and only the selected placements. Do not copy identical videos or sidecars into per-platform folders.
 
 Keep an unchanged baseline of that text in the version's source snapshot (for example `as-delivered/HANDOFF.md`). Record the editable path, baseline path and version in the private project brief. Link the **editable** copy in the delivery message, not the baseline. Editing this one document must not invalidate verification of the already-delivered media.
 

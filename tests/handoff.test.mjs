@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -34,7 +34,7 @@ test('a bilingual render hands off both cuts and preserves edits separately from
   const file = log.match(/^Editable handoff: (.+)$/m)?.[1].trim();
   assert.ok(file, 'Render must report the editable file to the user');
   const directory = path.dirname(file);
-  assert.equal(directory, path.join(workspace, '.local', 'printing', 'completed', 'v1'));
+  assert.equal(realpathSync(directory), realpathSync(path.join(workspace, '.local', 'printing', 'completed', 'v1')));
   const { text, links } = readDelivery(directory);
   for (const cut of ['clean', 'burned']) {
     for (const asset of ['video.mp4', 'captions.srt', 'captions.vtt', 'thumbnail.jpg']) {
