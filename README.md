@@ -27,6 +27,16 @@ copilot
 
 **Prefer a manual install?** Copy the [make-video folder](.github/skills/make-video) into `.github/skills/` for Copilot, `.claude/skills/` for Claude Code, or `.agents/skills/` for Codex or Cursor. Reload skills or start a new chat. Update a manual copy by replacing the whole folder.
 
+**Claude Code plugin:** From a checkout containing the plugin, run these shell commands at the repository root. This registers the local marketplace and installs `video` for your user; don't also install a standalone copy for Claude.
+
+```sh
+claude plugin marketplace add ./
+claude plugin install video@jaydestro-video
+claude plugin details video
+```
+
+In a new Claude Code session, type `/video:make-video help`, or `/video:make-video yolo <public HTTPS URL>`. For a one-session trial without installing, run `claude --plugin-dir .github/skills` from the repository root. Once the marketplace is on the default branch, remote users can replace `./` in the first command with `jaydestro/make-video`. To update, refresh the marketplace (`claude plugin marketplace update jaydestro-video`), then run `claude plugin update video@jaydestro-video`. The plugin loads the same skill and references as Copilot; it doesn't install FFmpeg or a voice model.
+
 **Using a hosted chat without a skill picker?** Provide the [whole skill folder](.github/skills/make-video), including `references/`, and say `Follow this skill to make a narrated video.` The session needs exportable speech, a renderer, and a way to return files to deliver an MP4. A text-only session can still prepare a script and storyboard.
 
 ## 2. Check narration and rendering
