@@ -4,7 +4,16 @@ Turn a public article, script, or idea into a narrated video. Give the agent a U
 
 ## 1. Install the skill
 
-**Using GitHub Copilot CLI?** Clone this repository and start Copilot in it. The project already contains the skill:
+**Already have a workspace?** Run **one** of these installers from that project's root. The repository is public: you don't need a GitHub account or collaborator access to install or update the skill. Both commands install it for GitHub Copilot in the current project; don't use both managers for the same copy.
+
+| Manager | Install | Update |
+| --- | --- | --- |
+| [Skills CLI](https://github.com/vercel-labs/skills) (requires Node.js and npx) | `npx skills add jaydestro/make-video --skill make-video --agent github-copilot` | `npx skills update make-video` |
+| [Microsoft APM](https://github.com/microsoft/apm) (requires the `apm` CLI) | `apm install jaydestro/make-video/.github/skills/make-video --target copilot` | `apm update --target copilot` |
+
+Skills CLI records the source in `skills-lock.json`. APM creates or updates `apm.yml` and `apm.lock.yaml`; its update command reviews **all** dependencies in that project before applying changes. In an open Copilot CLI session, run `/skills reload` after installing or updating. These commands install the skill instructions, not the voice models or encoder.
+
+**Working in this repository instead?** No installer is needed. Clone it and start Copilot:
 
 ```sh
 git clone https://github.com/jaydestro/make-video.git
@@ -12,7 +21,7 @@ cd make-video
 copilot
 ```
 
-**Using another workspace?** Copy the [make-video folder](.github/skills/make-video) into `.github/skills/` for Copilot, `.claude/skills/` for Claude Code, or `.agents/skills/` for Codex or Cursor. Reload skills or start a new chat. After updating this checkout, use `/skills reload` in Copilot CLI.
+**Prefer a manual install?** Copy the [make-video folder](.github/skills/make-video) into `.github/skills/` for Copilot, `.claude/skills/` for Claude Code, or `.agents/skills/` for Codex or Cursor. Reload skills or start a new chat. Update a manual copy by replacing the whole folder.
 
 **Using a hosted chat without a skill picker?** Provide the [whole skill folder](.github/skills/make-video), including `references/`, and say `Follow this skill to make a narrated video.` The session needs exportable speech, a renderer, and a way to return files to deliver an MP4. A text-only session can still prepare a script and storyboard.
 
