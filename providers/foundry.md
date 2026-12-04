@@ -1,6 +1,6 @@
 # Hosted narration: Microsoft Foundry
 
-Local models cost nothing per speech request and can run offline. Choose Foundry if you prefer a managed model to installing voice weights. Foundry bills usage to your Azure subscription. No account is needed to play this repo's [six local samples](../voices/README.md).
+Local models cost nothing per speech request and can run offline. Choose Foundry if you prefer a managed model to installing voice weights. Foundry bills usage to your Azure subscription. No account is needed to play this repo's [six local samples](../examples/voices/README.md).
 
 ## Hear voices before committing
 

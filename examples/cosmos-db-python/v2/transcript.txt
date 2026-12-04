@@ -1,0 +1,15 @@
+How many blue mugs are left in the warehouse? Yesterday I checked a spreadsheet. Today I want my Python script to read the count from Azure Cosmos DB.
+
+I'll start in the project folder and create a virtual environment. Once I activate it, I can install what I need without changing the Python setup for my other projects.
+
+Now I'll use pip to install both packages. The first gives me the client that talks to the database. The second lets the script use my existing sign-in.
+
+In the portal, I'll copy the endpoint from our warehouse account. That's its address. I'll save it in this environment variable so my Python file can read it when the script starts.
+
+On my laptop, I'll sign in with the Azure command line. The default Azure credential can use that sign-in to get a token from Microsoft Entra ID. On a supported Azure host, it can use a managed identity instead.
+
+My sign-in tells the service who I am. To read stock, my identity needs a data role that allows reads on the products container. With that in place, I'll give the client the endpoint and the credential.
+
+In this account, the inventory database has a container called products. Each product is a JSON document. I can get references to that database and container without creating either one.
+
+Here the container is partitioned by item ID. So for the blue mug, the same value identifies the item and its partition. I'll read that one item and print its stock count. Now when the warehouse asks, I can give them today's number.

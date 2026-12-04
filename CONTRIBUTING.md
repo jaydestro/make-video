@@ -13,7 +13,7 @@ From the repository root, with Node 22+, FFmpeg with libass, ffprobe and a font
 supporting Arabic, run the following for changes that affect video production:
 
 ```text
-node examples/printing/render.mjs en
+node tests/fixtures/printing/render.mjs en
 node --test tests/handoff.test.mjs
 ```
 
@@ -23,7 +23,7 @@ count, runtime, SRT text and measured timings, burned vs clean subtitle bands,
 and decodable JPEG thumbnails. The handoff test runs the Arabic render and
 checks the real output links, the separate spoken/caption languages, and that
 editing the handoff does not change its as-delivered baseline. For a persistent
-Arabic run to inspect, use `node examples/printing/render.mjs ar`. Open one
+Arabic run to inspect, use `node tests/fixtures/printing/render.mjs ar`. Open one
 of the Arabic burned frames and confirm
 the glyphs are joined, legible and not clipped. Pixel checks alone do not prove
 correct translation or shaping.

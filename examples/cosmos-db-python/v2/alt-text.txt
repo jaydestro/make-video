@@ -1,0 +1,15 @@
+landscape/clean/thumbnail.jpg: A warehouse project pairs app.py’s stock question with a cream pick ticket showing a blue ceramic mug, item ID blue-mug, and requested field stock. The ticket is to the right of the editor.
+
+landscape/clean/video.mp4: A blue-mug inventory question leads from a warehouse ticket to a Python project. The developer configures Azure Cosmos DB access, finds the products container, and writes a point read to print stock.
+
+landscape/burned/thumbnail.jpg: A warehouse project pairs app.py’s stock question with a cream pick ticket showing a blue ceramic mug, item ID blue-mug, and requested field stock. The ticket is to the right of the editor.
+
+landscape/burned/video.mp4: A blue-mug inventory question leads from a warehouse ticket to a Python project. The developer configures Azure Cosmos DB access, finds the products container, and writes a point read to print stock.
+
+portrait/clean/thumbnail.jpg: A warehouse project pairs app.py’s stock question with a cream pick ticket showing a blue ceramic mug, item ID blue-mug, and requested field stock. The ticket is above the editor.
+
+portrait/clean/video.mp4: A blue-mug inventory question leads from a warehouse ticket to a Python project. The developer configures Azure Cosmos DB access, finds the products container, and writes a point read to print stock.
+
+portrait/burned/thumbnail.jpg: A warehouse project pairs app.py’s stock question with a cream pick ticket showing a blue ceramic mug, item ID blue-mug, and requested field stock. The ticket is above the editor.
+
+portrait/burned/video.mp4: A blue-mug inventory question leads from a warehouse ticket to a Python project. The developer configures Azure Cosmos DB access, finds the products container, and writes a point read to print stock.

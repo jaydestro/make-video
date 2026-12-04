@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { writePrintingHandoff } from '../examples/printing/handoff.mjs';
+import { writePrintingHandoff } from './fixtures/printing/handoff.mjs';
 
-const example = fileURLToPath(new URL('../examples/printing/', import.meta.url));
+const example = fileURLToPath(new URL('./fixtures/printing/', import.meta.url));
 
 function readDelivery(directory) {
   const text = readFileSync(path.join(directory, 'HANDOFF.md'), 'utf8');

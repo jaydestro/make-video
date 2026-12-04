@@ -13,7 +13,7 @@ spec.loader.exec_module(voice)
 
 class RecordedSentenceTiming(unittest.TestCase):
     def test_exact_sample_boundaries_and_transcript(self):
-        fixture = ROOT / "examples/printing"
+        fixture = ROOT / "tests/fixtures/printing"
         text = (fixture / "en.srt").read_text(encoding="utf-8").strip().split("\n\n")
         lines = [" ".join(cue.splitlines()[2:]) for cue in text]
         with tempfile.TemporaryDirectory() as tmp, wave.open(str(fixture / "narration.wav")) as original:

@@ -2,6 +2,10 @@
 
 Version numbers below refer to published Claude Code plugin releases. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
+## 1.0.1 (unreleased)
+
+- Updated the skill's voice preview links and local setup commands to use `examples/voices/`.
+
 ## [Claude plugin 1.0.0](https://github.com/jaydestro/make-video/releases/tag/claude-video-v1.0.0) — 2026-12-04
 
 - Packaged the existing skill as `video@jaydestro-video`, available in Claude Code as `/video:make-video`.

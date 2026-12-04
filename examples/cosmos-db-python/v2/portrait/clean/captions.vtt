@@ -1,0 +1,170 @@
+WEBVTT
+
+00:00:00.554 --> 00:00:01.529
+How many blue mugs
+
+00:00:01.579 --> 00:00:03.004
+are left in the warehouse?
+
+00:00:03.229 --> 00:00:05.329
+Yesterday I checked a spreadsheet.
+
+00:00:05.479 --> 00:00:07.304
+Today I want my Python script
+
+00:00:07.354 --> 00:00:08.079
+to read the count
+
+00:00:08.129 --> 00:00:09.889
+from Azure Cosmos DB.
+
+00:00:10.784 --> 00:00:12.484
+I'll start in the project folder
+
+00:00:12.559 --> 00:00:14.834
+and create a virtual environment.
+
+00:00:15.009 --> 00:00:16.259
+Once I activate it,
+
+00:00:16.384 --> 00:00:17.734
+I can install what I need
+
+00:00:17.784 --> 00:00:19.534
+without changing the Python setup
+
+00:00:19.584 --> 00:00:20.823
+for my other projects.
+
+00:00:21.771 --> 00:00:22.821
+Now I'll use pip
+
+00:00:22.871 --> 00:00:24.746
+to install both packages.
+
+00:00:24.871 --> 00:00:26.596
+The first gives me the client
+
+00:00:26.646 --> 00:00:28.396
+that talks to the database.
+
+00:00:28.571 --> 00:00:29.946
+The second lets the script
+
+00:00:30.021 --> 00:00:31.611
+use my existing sign-in.
+
+00:00:32.471 --> 00:00:33.146
+In the portal,
+
+00:00:33.246 --> 00:00:34.421
+I'll copy the endpoint
+
+00:00:34.471 --> 00:00:35.946
+from our warehouse account.
+
+00:00:36.121 --> 00:00:37.346
+That's its address.
+
+00:00:37.546 --> 00:00:39.796
+I'll save it in this environment variable
+
+00:00:39.896 --> 00:00:41.571
+so my Python file can read it
+
+00:00:41.621 --> 00:00:42.702
+when the script starts.
+
+00:00:43.596 --> 00:00:45.596
+On my laptop, I'll sign in
+
+00:00:45.646 --> 00:00:47.446
+with the Azure command line.
+
+00:00:47.621 --> 00:00:49.321
+The default Azure credential
+
+00:00:49.396 --> 00:00:50.371
+can use that sign-in
+
+00:00:50.421 --> 00:00:53.396
+to get a token from Microsoft Entra ID.
+
+00:00:53.546 --> 00:00:55.096
+On a supported Azure host,
+
+00:00:55.221 --> 00:00:57.432
+it can use a managed identity instead.
+
+00:00:58.304 --> 00:00:59.804
+My sign-in tells the service
+
+00:00:59.854 --> 00:01:00.879
+who I am.
+
+00:01:01.054 --> 00:01:03.154
+To read stock, my identity needs
+
+00:01:03.179 --> 00:01:04.954
+a data role that allows reads
+
+00:01:05.004 --> 00:01:06.629
+on the products container.
+
+00:01:06.804 --> 00:01:07.879
+With that in place,
+
+00:01:08.004 --> 00:01:08.879
+I'll give the client
+
+00:01:08.904 --> 00:01:10.775
+the endpoint and the credential.
+
+00:01:11.641 --> 00:01:12.466
+In this account,
+
+00:01:12.566 --> 00:01:14.716
+the inventory database has a container
+
+00:01:14.791 --> 00:01:16.091
+called products.
+
+00:01:16.266 --> 00:01:18.716
+Each product is a JSON document.
+
+00:01:18.891 --> 00:01:19.866
+I can get references
+
+00:01:19.916 --> 00:01:21.766
+to that database and container
+
+00:01:21.866 --> 00:01:23.362
+without creating either one.
+
+00:01:24.262 --> 00:01:25.937
+Here the container is partitioned
+
+00:01:25.987 --> 00:01:27.412
+by item ID.
+
+00:01:27.587 --> 00:01:28.637
+So for the blue mug,
+
+00:01:28.762 --> 00:01:30.962
+the same value identifies the item
+
+00:01:31.037 --> 00:01:32.262
+and its partition.
+
+00:01:32.437 --> 00:01:33.787
+I'll read that one item
+
+00:01:33.862 --> 00:01:35.437
+and print its stock count.
+
+00:01:35.637 --> 00:01:37.212
+Now when the warehouse asks,
+
+00:01:37.362 --> 00:01:38.867
+I can give them today's number.
+

@@ -12,7 +12,7 @@ In a hosted chat or on a cloud worker, onboarding checks that session, not your 
 
 | Narration route | Setup and verification |
 | --- | --- |
-| Local Kokoro | Requires a compatible runtime, model, and shared voice bank. The agent reports missing downloads and asks before installing. The five-second proof tests synthesis and encoding. See the [local setup and model checksums](../voices/README.md). |
+| Local Kokoro | Requires a compatible runtime, model, and shared voice bank. The agent reports missing downloads and asks before installing. The five-second proof tests synthesis and encoding. See the [local setup and model checksums](../examples/voices/README.md). |
 | Microsoft Foundry | Requires a compatible deployment, region, and Entra inference access. Provisioning and billed synthesis need separate permission. See the [keyless setup guide](../providers/foundry.md). |
 | Existing recording or host speech | Supply a permitted audio file or use a tool that exports speech. Chat read-aloud alone isn't renderable audio. |
 

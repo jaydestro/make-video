@@ -13,7 +13,7 @@ In v2, the narrator says **Miso** like the soup: **MEE-soh**. [Hear the isolated
 | 9.5–11 s | The disk of the moon expands into a star field. “Next stop? The stars.” |
 | 10.65–16 s | A rocket grows from a distant speck, banks past a ringed planet and leaves the frame. The music resolves and the picture fades to black. |
 
-The [animation source](animate.py) draws the characters and scenery from geometric paths with Pillow. The [soundtrack source](moonshift_audio.py) synthesizes the drums, bass, chords and melody, renders the three lines with local Kokoro `af_heart`, and ducks the score under speech. No stock footage, recordings or music loops are used. See [audio credits](audio-credits.json) and the [local voice installation guide](../../voices/README.md).
+The [animation source](animate.py) draws the characters and scenery from geometric paths with Pillow. The [soundtrack source](moonshift_audio.py) synthesizes the drums, bass, chords and melody, renders the three lines with local Kokoro `af_heart`, and ducks the score under speech. No stock footage, recordings or music loops are used. See [audio credits](audio-credits.json) and the [local voice installation guide](../voices/README.md).
 
 **Rebuild from the repo root in PowerShell** with FFmpeg/ffprobe on PATH, Pillow installed for `python`, and the local Kokoro environment set up. Start in a fresh version; don't overwrite a previous delivery.
 

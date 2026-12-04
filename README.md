@@ -6,6 +6,8 @@ Turn a public article, a script, or an idea into a narrated video. Give your age
 
 **[Watch Moonshift with sound (16 seconds)](examples/moonshift/v2/landscape/burned/video.mp4?raw=true)** · [See how it was made](examples/moonshift/README.md)
 
+For a technical walkthrough, [watch Azure Cosmos DB with Python](examples/cosmos-db-python/README.md) in landscape or portrait.
+
 ## Install for your agent
 
 | Tested agent | How the skill was installed |
@@ -80,7 +82,7 @@ Once the skill is loaded, you can ask in plain language. Say “Use the Make Vid
 
 For **YOLO**, a public HTTPS URL is enough. Add `portrait, 45 seconds, CTA: none` to override the defaults for one cut. For **interview**, a paragraph is enough: the agent asks one question at a time and shows the script, storyboard, and preview before the final render. Attach files in a hosted chat or use the local folder the agent gives you.
 
-**Hear a local voice:** [Heart](voices/af_heart.wav?raw=true), [Bella](voices/af_bella.wav?raw=true), [Nicole](voices/af_nicole.wav?raw=true), [Michael](voices/am_michael.wav?raw=true), [Fenrir](voices/am_fenrir.wav?raw=true), or [George](voices/bm_george.wav?raw=true). Listening doesn't install a model.
+**Hear a local voice:** [Heart](examples/voices/af_heart.wav?raw=true), [Bella](examples/voices/af_bella.wav?raw=true), [Nicole](examples/voices/af_nicole.wav?raw=true), [Michael](examples/voices/am_michael.wav?raw=true), [Fenrir](examples/voices/am_fenrir.wav?raw=true), or [George](examples/voices/bm_george.wav?raw=true). Listening doesn't install a model.
 
 ## Revise a video
 
@@ -88,10 +90,10 @@ Open the MP4 in the delivery message. To request a change, edit **Changes for th
 
 ## Documentation contents
 
-- [Manual setup, voices, and workspace preferences](docs/setup.md) · [Local Kokoro setup](voices/README.md) · [Microsoft Foundry setup](providers/foundry.md)
+- [Manual setup, voices, and workspace preferences](docs/setup.md) · [Local Kokoro setup](examples/voices/README.md) · [Microsoft Foundry setup](providers/foundry.md)
 - [Interview and URL-mode options](.github/skills/make-video/references/intake.md) · [Script and storyboard template](.github/skills/make-video/references/script-storyboard-template.md) · [Rendering, QA, and handoffs](.github/skills/make-video/references/delivery.md)
 - [Contributing and CI](CONTRIBUTING.md) · [Plugin packaging and releases](docs/releases.md) · [Changelog](CHANGELOG.md)
 
 The [offline video render test](https://github.com/jaydestro/make-video/actions/workflows/smoke.yml) passed on Windows, macOS, and Ubuntu in GitHub Actions.
 
-[MIT license](LICENSE). Third-party media and models retain their own [credits](examples/slice-shop/recipe-media/CREDITS.md) and [terms](examples/printing/NOTICE.md).
+[MIT license](LICENSE). Third-party media and models retain their own terms; see the credits in each example.

@@ -9,7 +9,7 @@ class ShippedVoiceGallery(unittest.TestCase):
     def test_readme_offers_six_distinct_playable_local_samples(self):
         root = Path(__file__).resolve().parents[1]
         readme = (root / "README.md").read_text(encoding="utf-8")
-        files = re.findall(r"\]\((voices/[^)?]+\.wav)(?:\?raw=true)?\)", readme)
+        files = re.findall(r"\]\((examples/voices/[^)?]+\.wav)(?:\?raw=true)?\)", readme)
         self.assertEqual(len(files), 6)
         fingerprints = set()
         for name in files:
