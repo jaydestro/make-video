@@ -34,6 +34,8 @@ Moonshift preview and linked audio/video export. Run
 `python -m unittest discover -s scripts -p test_prereqs.py -v` for the readiness helper.
 
 The GitHub Actions matrix repeats the fixture on Windows, macOS and Ubuntu.
+It runs automatically only for pushes or pull requests that change files under
+`.github/skills/make-video/`. To test fixture or workflow changes alone, run it manually.
 Runner provisioning needs network access; the render itself does not. A manual
 workflow dispatch can explicitly enable the **real Piper synthesis** check,
 which downloads packages and the pinned model to the CI runner. A configured

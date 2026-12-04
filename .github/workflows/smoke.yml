@@ -1,15 +1,10 @@
 name: Offline narrated video
 on:
   push:
-    paths-ignore: &project_docs
-      - 'README.md'
-      - 'CHANGELOG.md'
-      - 'CONTRIBUTING.md'
-      - 'docs/**'
-      - 'examples/**/README.md'
-      - 'providers/*.md'
+    paths: &skill_paths
+      - '.github/skills/make-video/**'
   pull_request:
-    paths-ignore: *project_docs
+    paths: *skill_paths
   workflow_dispatch:
     inputs:
       neural:
