@@ -1,0 +1,374 @@
+import contextlib
+import importlib.util
+import io
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import unittest
+from unittest import mock
+import urllib.error
+import urllib.request
+import uuid
+import wave
+
+
+ROOT = Path(__file__).resolve().parents[1]
+HELPER = ROOT / ".github" / "skills" / "make-video" / "scripts" / "foundry.py"
+spec = importlib.util.spec_from_file_location("foundry", HELPER)
+foundry = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(foundry)
+
+SUBSCRIPTION = "11111111-2222-3333-4444-555555555555"
+ACCOUNT = (f"/subscriptions/{SUBSCRIPTION}/resourceGroups/test-rg/"
+           "providers/Microsoft.CognitiveServices/accounts/test-account")
+DEPLOYMENT = "speech-test"
+ENDPOINT = "https://test-account.openai.azure.com"
+SECRET = "private-token-must-not-leak"
+
+
+def completed(value=None, code=0, stdout=None):
+    return subprocess.CompletedProcess(
+        ["az"], code, json.dumps(value) if stdout is None else stdout, SECRET
+    )
+
+
+def account():
+    return {
+        "id": ACCOUNT, "location": "eastus2",
+        "properties": {"disableLocalAuth": True,
+                       "endpoints": {"OpenAI Language Model Instance API": ENDPOINT + "/"}},
+    }
+
+
+def deployment():
+    return {
+        "id": ACCOUNT + "/deployments/" + DEPLOYMENT,
+        "properties": {"provisioningState": "Succeeded",
+                       "model": {"name": "gpt-4o-mini-tts", "version": "2025-03-20"}},
+    }
+
+
+def wav_bytes():
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(24000)
+        audio.writeframes(b"\x01\x00\x02\x00" * 30)
+    data = buffer.getvalue() + b"JUNK\x04\x00\x00\x00test"
+    return data[:4] + (len(data) - 8).to_bytes(4, "little") + data[8:]
+
+
+class FoundryHelper(unittest.TestCase):
+    def setUp(self):
+        self.folder = ROOT / "out" / ("foundry-test-" + uuid.uuid4().hex)
+        self.folder.mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, self.folder)
+        self.text_file = self.folder / "text.txt"
+        self.text = "  Hello, café!\r\nSecond line.\n"
+        self.text_file.write_bytes(self.text.encode("utf-8"))
+        self.output = self.folder / "speech.wav"
+        self.which = mock.patch.object(foundry.shutil, "which", return_value="az").start()
+        self.run = mock.patch.object(foundry.subprocess, "run").start()
+        self.build_opener = mock.patch.object(foundry.urllib.request, "build_opener").start()
+        self.addCleanup(mock.patch.stopall)
+        self.run.side_effect = [
+            completed(account()), completed(deployment()), completed(stdout=SECRET + "\n")
+        ]
+        self.response = self.build_opener.return_value.open.return_value.__enter__.return_value
+        self.response.status = 200
+        self.response.read.return_value = wav_bytes()
+
+    def command(self, name="synthesize", approved=True, extra=()):
+        args = [name, "--account-id", ACCOUNT, "--deployment", DEPLOYMENT]
+        if name == "synthesize":
+            args += ["--voice", "alloy", "--text-file", str(self.text_file),
+                     "--out", str(self.output)]
+            if approved:
+                args.append("--approve-synthesis")
+        return args + list(extra)
+
+    def invoke(self, args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = foundry.main(args)
+        self.assertNotIn(SECRET, out.getvalue() + err.getvalue())
+        return code, out.getvalue(), err.getvalue()
+
+    def assert_no_requests(self):
+        self.run.assert_not_called()
+        self.build_opener.assert_not_called()
+
+    def test_import_and_help_are_offline_without_cli(self):
+        self.which.return_value = None
+        spec.loader.exec_module(foundry)
+        for args in (["--help"], ["doctor", "--help"], ["check", "--help"],
+                     ["synthesize", "--help"]):
+            with self.subTest(args=args), contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(SystemExit) as result:
+                    foundry.main(args)
+                self.assertEqual(result.exception.code, 0)
+        self.which.assert_not_called()
+        self.assert_no_requests()
+
+    def test_doctor_missing_cli_and_optional_render_tools_are_not_audio_requirements(self):
+        self.which.return_value = None
+        code, out, err = self.invoke(["doctor", "--render-tools"])
+        report = json.loads(out)
+        self.assertEqual(code, 1)
+        self.assertFalse(report["azure_cli"]["available"])
+        self.assertIn("az login", report["azure_cli"]["action"])
+        self.assertFalse(report["optional_video_render_tools"]["required_for_foundry_audio"])
+        self.assertEqual(err, "")
+        self.assert_no_requests()
+
+    def test_doctor_reports_missing_and_cached_public_cloud_sessions(self):
+        self.which.side_effect = lambda name: "az" if name == "az" else None
+        cases = [
+            (completed(code=1, stdout=SECRET), False, 1),
+            (completed({}), False, 1),
+            (completed({"id": SUBSCRIPTION, "environmentName": "AzureCloud"}), True, 0),
+            (completed({"id": SUBSCRIPTION, "environmentName": "AzureUSGovernment"}), True, 1),
+        ]
+        for result, present, expected in cases:
+            with self.subTest(present=present, expected=expected):
+                self.run.reset_mock(side_effect=True)
+                self.run.return_value = result
+                code, out, _ = self.invoke(["doctor", "--render-tools"])
+                report = json.loads(out)
+                self.assertEqual(code, expected)
+                self.assertEqual(report["azure_cli"]["session_present"], present)
+                self.assertFalse(report["optional_video_render_tools"]["ffmpeg"])
+                self.assertFalse(report["optional_video_render_tools"]["ffprobe"])
+                args = self.run.call_args.args[0]
+                self.assertEqual(args[1:3], ["account", "show"])
+                self.assertEqual(self.run.call_count, 1)
+                self.build_opener.assert_not_called()
+
+    def test_check_reads_only_exact_account_and_intended_deployment(self):
+        code, out, err = self.invoke(self.command("check"))
+        self.assertEqual((code, err), (0, ""))
+        report = json.loads(out)
+        self.assertEqual(report["account"], {
+            "location": "eastus2", "disableLocalAuth": True, "endpoint": ENDPOINT,
+        })
+        self.assertEqual(report["deployment"], {
+            "name": DEPLOYMENT, "model": "gpt-4o-mini-tts",
+            "version": "2025-03-20", "state": "Succeeded",
+        })
+        self.assertFalse(report["inference_tested"])
+        self.assertEqual(self.run.call_count, 2)
+        for call, resource in zip(self.run.call_args_list, [ACCOUNT, ACCOUNT + "/deployments/" + DEPLOYMENT]):
+            args = call.args[0]
+            self.assertEqual(args[1:4], ["rest", "--method", "GET"])
+            self.assertEqual(args[args.index("--url") + 1],
+                             "https://management.azure.com" + resource + "?api-version=2024-10-01")
+            self.assertEqual(args[args.index("--subscription") + 1], SUBSCRIPTION)
+        self.build_opener.assert_not_called()
+
+    def test_missing_deployment_keeps_account_inspection_and_reports_setup_needed(self):
+        self.run.side_effect = [completed(account()), completed(code=1, stdout=SECRET)]
+        code, out, err = self.invoke(self.command("check"))
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out)["account"]["endpoint"], ENDPOINT)
+        self.assertIn("Setup needed", err)
+        self.assertIn("deployment", err)
+        self.assertEqual(self.run.call_count, 2)
+        self.build_opener.assert_not_called()
+
+    def test_synthesis_gates_invalid_local_inputs_before_authentication(self):
+        for case in ("denied", "empty", "missing", "existing", "missing_parent"):
+            with self.subTest(case=case):
+                self.text_file.write_bytes(self.text.encode("utf-8"))
+                self.output = self.folder / "speech.wav"
+                if case == "empty":
+                    self.text_file.write_text(" \n\t", encoding="utf-8")
+                elif case == "missing":
+                    self.text_file.unlink()
+                elif case == "existing":
+                    self.output.write_bytes(b"keep")
+                elif case == "missing_parent":
+                    self.output = self.folder / "not-created" / "speech.wav"
+                code, _, _ = self.invoke(self.command(approved=case != "denied"))
+                self.assertEqual(code, 1)
+                self.assert_no_requests()
+                if case == "existing":
+                    self.assertEqual(self.output.read_bytes(), b"keep")
+                    self.output.unlink()
+
+    def test_synthesis_sends_bearer_exact_text_and_preserves_complete_wav(self):
+        code, out, err = self.invoke(self.command(extra=("--api-version", "2025-04-01-preview")))
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("Saved validated WAV", out)
+        self.assertEqual(self.output.read_bytes(), wav_bytes())
+        self.assertEqual(self.run.call_count, 3)
+        token_args = self.run.call_args.args[0]
+        self.assertEqual(token_args[1:], [
+            "account", "get-access-token", "--subscription", SUBSCRIPTION,
+            "--resource", "https://cognitiveservices.azure.com", "--query", "accessToken",
+            "-o", "tsv", "--only-show-errors",
+        ])
+        self.assertNotIn(SECRET, repr(self.run.call_args_list))
+        request = self.build_opener.return_value.open.call_args.args[0]
+        self.assertEqual(request.get_method(), "POST")
+        self.assertEqual(request.full_url, ENDPOINT + "/openai/deployments/" + DEPLOYMENT
+                         + "/audio/speech?api-version=2025-04-01-preview")
+        self.assertEqual(request.get_header("Authorization"), "Bearer " + SECRET)
+        self.assertEqual(json.loads(request.data), {
+            "model": DEPLOYMENT, "voice": "alloy", "input": self.text, "response_format": "wav",
+        })
+        self.assertIsInstance(self.build_opener.call_args.args[0], foundry.NoRedirect)
+        self.build_opener.return_value.open.assert_called_once()
+
+    def test_wrong_model_or_unsuccessful_deployment_never_requests_inference_token(self):
+        for field, value in (("name", "tts"), ("version", ""), ("state", "Creating")):
+            with self.subTest(field=field):
+                target = deployment()
+                if field == "state":
+                    target["properties"]["provisioningState"] = value
+                else:
+                    target["properties"]["model"][field] = value
+                self.run.reset_mock(side_effect=True)
+                self.run.side_effect = [completed(account()), completed(target)]
+                code, _, err = self.invoke(self.command())
+                self.assertEqual(code, 1)
+                self.assertIn("Setup needed", err)
+                self.assertEqual(self.run.call_count, 2)
+                self.build_opener.assert_not_called()
+                self.assertFalse(self.output.exists())
+
+    def test_untrusted_endpoints_are_rejected_before_deployment_or_token(self):
+        endpoints = [
+            "https://evil.example", "http://test-account.openai.azure.com",
+            ENDPOINT + ".evil.example", ENDPOINT + ":443", ENDPOINT + "/openai",
+            ENDPOINT + "?token=1", ENDPOINT + "#fragment",
+            "https://user:password@test-account.openai.azure.com", ENDPOINT + "\n",
+        ]
+        for endpoint in endpoints:
+            with self.subTest(endpoint=endpoint):
+                metadata = account()
+                metadata["properties"]["endpoints"]["OpenAI Language Model Instance API"] = endpoint
+                metadata["properties"]["customSubDomainName"] = "test-account"
+                self.run.reset_mock(side_effect=True)
+                self.run.side_effect = [completed(metadata)]
+                code, _, err = self.invoke(self.command())
+                self.assertEqual(code, 1)
+                self.assertIn("untrusted", err)
+                self.assertEqual(self.run.call_count, 1)
+                self.build_opener.assert_not_called()
+
+    def test_endpoint_can_be_derived_from_validated_arm_custom_subdomain(self):
+        metadata = account()
+        metadata["properties"].pop("endpoints")
+        metadata["properties"]["customSubDomainName"] = "test-account"
+        self.run.side_effect = [completed(metadata), completed(deployment())]
+        code, out, _ = self.invoke(self.command("check"))
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["account"]["endpoint"], ENDPOINT)
+        self.build_opener.assert_not_called()
+
+    def test_malformed_account_ids_and_wrong_returned_resource_fail_closed(self):
+        for bad_id in (ACCOUNT + "/deployments/other", ACCOUNT + "?x=y",
+                       ACCOUNT.replace(SUBSCRIPTION, "not-a-uuid"), "https://evil.example"):
+            with self.subTest(account=bad_id):
+                code, _, _ = self.invoke(self.command("check", extra=("--account-id", bad_id)))
+                self.assertEqual(code, 1)
+                self.assert_no_requests()
+        metadata = account()
+        metadata["id"] = ACCOUNT + "-other"
+        self.run.side_effect = [completed(metadata)]
+        code, _, err = self.invoke(self.command())
+        self.assertEqual(code, 1)
+        self.assertIn("different", err)
+        self.assertEqual(self.run.call_count, 1)
+        self.build_opener.assert_not_called()
+
+    def test_token_failures_never_expose_captured_output_or_exception_text(self):
+        errors = [
+            completed(code=1, stdout=SECRET),
+            subprocess.CalledProcessError(1, ["az", SECRET], output=SECRET, stderr=SECRET),
+            subprocess.TimeoutExpired(["az", SECRET], 90, output=SECRET, stderr=SECRET),
+            completed(stdout=""),
+            completed(stdout=SECRET + "\ninvalid-header"),
+        ]
+        for error in errors:
+            with self.subTest(error=type(error).__name__):
+                self.run.side_effect = [completed(account()), completed(deployment()), error]
+                code, _, err = self.invoke(self.command())
+                self.assertEqual(code, 1)
+                self.assertIn("az login", err)
+                self.build_opener.assert_not_called()
+                self.assertFalse(self.output.exists())
+
+    def test_http_and_connection_errors_are_actionable_and_do_not_leak_or_retry(self):
+        for status, hint in ((401, "audience"), (403, "role"), (404, "deployment"),
+                             (429, "quota"), (500, "availability"), (302, "redirect")):
+            with self.subTest(status=status):
+                self.run.side_effect = [
+                    completed(account()), completed(deployment()), completed(stdout=SECRET)
+                ]
+                self.build_opener.return_value.open.reset_mock()
+                body = io.BytesIO(SECRET.encode())
+                body.read = mock.Mock(wraps=body.read)
+                self.build_opener.return_value.open.side_effect = urllib.error.HTTPError(
+                    ENDPOINT, status, SECRET, {}, body
+                )
+                code, _, err = self.invoke(self.command())
+                self.assertEqual(code, 1)
+                self.assertIn(hint, err)
+                body.read.assert_not_called()
+                self.assertTrue(body.closed)
+                self.build_opener.return_value.open.assert_called_once()
+                self.assertFalse(self.output.exists())
+        self.run.side_effect = [completed(account()), completed(deployment()), completed(stdout=SECRET)]
+        self.build_opener.return_value.open.side_effect = urllib.error.URLError(SECRET)
+        code, _, err = self.invoke(self.command())
+        self.assertEqual(code, 1)
+        self.assertIn("connectivity", err)
+
+    def test_redirect_handler_does_not_create_followup_request(self):
+        handler = foundry.NoRedirect()
+        request = urllib.request.Request(ENDPOINT, headers={"Authorization": "Bearer " + SECRET})
+        for code in (301, 302, 303, 307, 308):
+            response = mock.Mock()
+            with self.subTest(code=code), self.assertRaisesRegex(foundry.FoundryError, "redirect"):
+                handler.redirect_request(request, response, code, SECRET, {}, "https://evil.example")
+            response.close.assert_called_once()
+        self.assert_no_requests()
+
+    def test_invalid_empty_and_truncated_wav_never_create_output(self):
+        buffer = io.BytesIO()
+        with wave.open(buffer, "wb") as audio:
+            audio.setnchannels(1)
+            audio.setsampwidth(2)
+            audio.setframerate(24000)
+        partial = wav_bytes()[:50]
+        partial = partial[:4] + (len(partial) - 8).to_bytes(4, "little") + partial[8:]
+        oversized_chunk = b"RIFF\x0c\x00\x00\x00WAVEJUNK\xff\xff\xff\x7f"
+        for data in (SECRET.encode(), b"RIFFxxxxWAVE", buffer.getvalue(),
+                     wav_bytes()[:-2], partial, oversized_chunk):
+            with self.subTest(length=len(data)):
+                self.run.side_effect = [
+                    completed(account()), completed(deployment()), completed(stdout=SECRET)
+                ]
+                self.response.read.return_value = data
+                code, _, err = self.invoke(self.command())
+                self.assertEqual(code, 1)
+                self.assertIn("WAV", err)
+                self.assertFalse(self.output.exists())
+
+    def test_exclusive_output_creation_preserves_file_created_during_request(self):
+        def finish_response():
+            self.output.write_bytes(b"another writer")
+            return wav_bytes()
+
+        self.response.read.side_effect = finish_response
+        code, _, err = self.invoke(self.command())
+        self.assertEqual(code, 1)
+        self.assertIn("overwriting", err)
+        self.assertEqual(self.output.read_bytes(), b"another writer")
+
+
+if __name__ == "__main__":
+    unittest.main()
