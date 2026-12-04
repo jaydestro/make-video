@@ -27,7 +27,31 @@ copilot
 
 **Prefer a manual install?** Copy the [make-video folder](.github/skills/make-video) into `.github/skills/` for Copilot, `.claude/skills/` for Claude Code, or `.agents/skills/` for Codex or Cursor. Reload skills or start a new chat. Update a manual copy by replacing the whole folder.
 
+**Claude Code plugin:** Run these shell commands to register the repository marketplace and install `video` for your user. Use either the plugin or the standalone skill, not both.
+
+```sh
+claude plugin marketplace add jaydestro/make-video
+claude plugin install video@jaydestro-video
+claude plugin details video
+```
+
+In a new Claude Code session, type `/video:make-video help`, or `/video:make-video yolo <public HTTPS URL>`. To register a local checkout instead, replace `jaydestro/make-video` with `./` in the first command. To update, run `claude plugin marketplace update jaydestro-video`, then `claude plugin update video@jaydestro-video`. The plugin loads the same skill and references as Copilot; it doesn't install FFmpeg or a voice model.
+
+**Claude on the web:** Download `video-X.Y.Z.zip` from the [Claude plugin releases](https://github.com/jaydestro/make-video/releases), then open [Your plugins](https://claude.ai/customize/plugins/yours) and choose **Add → Upload plugin**. Select the ZIP, enable the plugin, and start a fresh chat. This personal install doesn't require a public directory submission.
+
+**ChatGPT:** In the tested chat, the setup prompt was: `Install the make-video skill from https://github.com/jaydestro/make-video and reload it.` Then ask for `make-video help`. Rendering still depends on the tools available in that session.
+
 **Using a hosted chat without a skill picker?** Provide the [whole skill folder](.github/skills/make-video), including `references/`, and say `Follow this skill to make a narrated video.` The session needs exportable speech, a renderer, and a way to return files to deliver an MP4. A text-only session can still prepare a script and storyboard.
+
+**Claude plugin releases:** The first stable version is **1.0.0**. The version lives in [plugin.json](.github/skills/.claude-plugin/plugin.json). When a PR changes the shipped skill, manifest or license, its author bumps the version according to the **highest-impact** change:
+
+| Change | Next version from 1.0.0 |
+| --- | --- |
+| Fix or clarification that preserves existing usage | Patch: `1.0.1` |
+| Backward-compatible capability or new option | Minor: `1.1.0` |
+| Breaking change, such as removing a command or changing an existing delivery contract incompatibly | Major: `2.0.0` |
+
+CI checks the increment and builds the ZIP on the PR. A push to `main` containing package changes builds and publishes `video-X.Y.Z.zip` under `claude-video-vX.Y.Z` on [GitHub Releases](https://github.com/jaydestro/make-video/releases). README-only edits don't cut a release. To build locally from a checkout, run `python scripts/package_plugin.py --out dist` with Python 3.9+ and a fresh output directory.
 
 ## 2. Check narration and rendering
 
@@ -99,7 +123,9 @@ Open the MP4 links in the delivery message. In a local checkout, the first cut i
 | Windows, installed Kokoro, English | `python scripts/prereqs.py` synthesized a fresh take and verified a 5-second H.264/AAC MP4 (150 frames), caption timing and JPEG decode. These are technical checks, not a listening review. |
 | Windows, supplied English audio + Arabic captions | `node --test tests/handoff.test.mjs` rendered the fixed fixture, checked the clean and captioned files and preserved the original handoff baseline after editing. This tests translated subtitles, not Arabic speech or agent-driven revisions. |
 | Python helper coverage | `python -m unittest discover -s tests -v` and `python -m unittest discover -s scripts -p test_prereqs.py -v` covered six shipped WAV previews, sentence timing, silence/clipping rejection and version reservation. |
-| Other hosts and providers | CI defines Linux and macOS **fixture** jobs; that is not host qualification. Claude Code, Codex/Cursor, hosted chats, and Entra-backed Foundry synthesis have not been qualified in this pass. |
+| ChatGPT | Operator-tested installation by repository URL and reload. This is setup evidence, not a guarantee of rendering or persistence across chats. |
+| Claude Code | The `video` plugin registered in an isolated CLI profile; its inventory exposed the `make-video` skill. This checks registration, not a Claude web render. |
+| Other hosts and providers | Linux and macOS CI exercise the render fixtures. Codex/Cursor and live Entra-backed Foundry synthesis have not been qualified in this pass. |
 
 **Next host trials:** Use the same public or synthetic inputs on each host. Try a paragraph interview with an attachment; a URL-only YOLO run with a duration and CTA override; English plus one unverified language; two channels sharing one size plus a distinct size; and a handoff edit followed by a rebuild from the frozen brief. Record host/version, prompt count, elapsed time, verified output count and any blocker. Score discovery, intake, synthesis, encoding and delivery separately: a working interview does not establish that the host can return an MP4. See [release checks](CONTRIBUTING.md) for the offline fixtures.
 

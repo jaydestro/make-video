@@ -1,0 +1,56 @@
+name: Claude plugin release
+on:
+  pull_request:
+    branches: [main]
+    paths: &inputs
+      - '.github/skills/make-video/**'
+      - '.github/skills/.claude-plugin/plugin.json'
+      - 'LICENSE'
+  push:
+    branches: [main]
+    paths: *inputs
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Test version policy and packaged contents
+        run: python3 -m unittest discover -s tests -p test_plugin_release.py -v
+      - name: Require a semantic version increment and build ZIP
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 scripts/package_plugin.py --base "$BASE" --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: claude-plugin
+          path: dist/video-*.zip
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: claude-plugin
+          path: dist
+      - name: Publish the tested archive without replacing earlier versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          archive=(dist/video-*.zip)
+          name=$(basename "${archive[0]}" .zip)
+          version=${name#video-}
+          gh release create "claude-video-v$version" "${archive[0]}" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Claude Code video plugin $version" --generate-notes

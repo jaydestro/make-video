@@ -1,0 +1,12 @@
+{
+  "name": "jaydestro-video",
+  "description": "Claude Code plugins for narrated video production.",
+  "owner": { "name": "jaydestro" },
+  "plugins": [
+    {
+      "name": "video",
+      "source": "./.github/skills",
+      "description": "Create and revise narrated videos with make-video."
+    }
+  ]
+}
