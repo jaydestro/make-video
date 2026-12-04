@@ -8,34 +8,40 @@
 
 For a technical walkthrough, [watch Azure Cosmos DB with Python](examples/cosmos-db-python/README.md) in landscape or portrait.
 
-## Install for your agent
+## Install for your agent and onboard
 
-Choose one row for your agent, then [start onboarding](#start-onboarding). Already set up? [Make your first video](#make-your-first-video).
+Setup takes three steps: install the skill, activate it, then run onboarding. Onboarding checks the environment where videos will be made, helps you choose and set up narration, and makes a five-second proof video once narration is authorized. Find your agent below and follow its row from left to right. Already set up? [Make your first video](#make-your-first-video).
 
-| Agent | Install | Activate |
-| --- | --- | --- |
-| GitHub Copilot CLI | In the project terminal: `npx skills add jaydestro/make-video --skill make-video --agent github-copilot` | In Copilot chat: `/skills reload` |
-| Claude Code | In the terminal, run `claude plugin marketplace add jaydestro/make-video`, then `claude plugin install video@jaydestro-video` | Start a new Claude Code session. |
-| Codex or Cursor | Copy the complete [skill folder](.github/skills/make-video) to `.agents/skills/make-video/` in the project. | Reload skills or start a new chat. |
-| ChatGPT | In chat: `Install the make-video skill from https://github.com/jaydestro/make-video and reload it.` | Continue in the same chat. |
-| Claude web | Download `video-X.Y.Z.zip` from [Releases](https://github.com/jaydestro/make-video/releases). In [Your plugins](https://claude.ai/customize/plugins/yours), choose **Add → Upload plugin** and select the ZIP. | Enable the plugin and start a new chat. |
-| GitHub Copilot cloud agent | Check the complete [skill folder](.github/skills/make-video) into the task repository at `.github/skills/make-video/` and enable Copilot cloud agent. | Assign an issue to Copilot whose task says `Use the make-video skill`. |
+| Agent | Install | Activate | Onboard |
+| --- | --- | --- | --- |
+| GitHub Copilot CLI | In the project terminal: `npx skills add jaydestro/make-video --skill make-video --agent github-copilot` | In Copilot chat: `/skills reload` | `/make-video onboarding` |
+| Claude Code | In the terminal, run `claude plugin marketplace add jaydestro/make-video`, then `claude plugin install video@jaydestro-video` | Start a new Claude Code session. | `/video:make-video onboarding` |
+| Codex or Cursor | Copy the complete [skill folder](.github/skills/make-video) to `.agents/skills/make-video/` in the project. | Reload skills or start a new chat. | Codex: `$make-video onboarding`; Cursor: `/make-video onboarding` |
+| ChatGPT | In chat: `Install the make-video skill from https://github.com/jaydestro/make-video and reload it.` | Continue in the same chat. | `Use make-video to check video readiness.` |
+| Claude web | Download `video-X.Y.Z.zip` from [Releases](https://github.com/jaydestro/make-video/releases). In [Your plugins](https://claude.ai/customize/plugins/yours), choose **Add → Upload plugin** and select the ZIP. | Enable the plugin and start a new chat. | `Use make-video to check video readiness.` |
+| GitHub Copilot cloud agent | Check the complete [skill folder](.github/skills/make-video) into the task repository at `.github/skills/make-video/` and enable Copilot cloud agent. | Assign an issue to Copilot whose task says `Use the make-video skill`. | In the issue: `Use make-video to check video readiness.` |
 
 The `npx` installer needs Node.js/npm. In a clone of this repository, start Copilot CLI to load the checked-in skill. See [manual installation, APM, and updates](docs/setup.md) for alternatives. Always include the skill's `references/` and `scripts/` folders.
 
 For hosted chats, attach source files in the chat. For hosted chats and cloud workers, request downloadable outputs rather than paths on the worker.
 
-### Start onboarding
-
-In the project folder or hosted session where videos will be made, run `/make-video onboarding` in Copilot CLI or Cursor, `/video:make-video onboarding` in Claude Code, or `$make-video onboarding` in Codex. In ChatGPT, Claude web, or a Copilot cloud agent issue, say `Use make-video to check video readiness.`
-
-The agent checks what's installed and asks where narration should come from: **Local voice model**, a **Remote voice provider** such as billed Microsoft Foundry speech, or **Skip voice setup for now**. It asks before installing missing tools or using paid speech. Choose **Save for this workspace** to reuse preferences or **Use this time only** to leave them unsaved.
+Run onboarding where videos will be made. The agent checks what's installed and asks where narration should come from: **Local voice model**, a **Remote voice provider** such as billed Microsoft Foundry speech, or **Skip voice setup for now**. It asks before installing missing tools or using paid speech. Choose **Save for this workspace** to reuse preferences or **Use this time only** to leave them unsaved.
 
 **For the Foundry CLI route:** install [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli), run `az login`, and complete Microsoft Entra sign-in in the environment running narration. You need an Azure subscription; the bundled helper also needs Python 3.10+. Onboarding checks access and helps create a speech deployment with approval. [Full requirements](docs/setup.md#requirements-by-route) · [Foundry setup](providers/foundry.md#install-and-sign-in).
 
 With narration authorized, the agent makes a five-second “Hello, world!” proof or reports what's missing. Hosted onboarding checks the hosted environment.
 
 ## Make your first video
+
+In agent chat, give `yolo` a public article URL:
+
+```text
+/make-video yolo https://learn.microsoft.com/en-us/azure/cosmos-db/how-to-python-get-started
+```
+
+The agent chooses the shots, voice, and length, then delivers a narrated video. Swap in any public article. In Claude Code, start with `/video:make-video`; in Codex, start with `$make-video`.
+
+## Commands
 
 Use either column in **agent chat**. In Claude Code, replace `/make-video` with `/video:make-video`; in Codex, use `$make-video`. Replace angle-bracketed values with your own; square brackets mark optional values.
 
