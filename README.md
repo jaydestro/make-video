@@ -39,6 +39,16 @@ In a new Claude Code session, type `/video:make-video help`, or `/video:make-vid
 
 **Using a hosted chat without a skill picker?** Provide the [whole skill folder](.github/skills/make-video), including `references/`, and say `Follow this skill to make a narrated video.` The session needs exportable speech, a renderer, and a way to return files to deliver an MP4. A text-only session can still prepare a script and storyboard.
 
+**Claude plugin releases:** The first stable version is **1.0.0**. The version lives in [plugin.json](.github/skills/.claude-plugin/plugin.json). When a PR changes the shipped skill, manifest or license, its author bumps the version according to the **highest-impact** change:
+
+| Change | Next version from 1.0.0 |
+| --- | --- |
+| Fix or clarification that preserves existing usage | Patch: `1.0.1` |
+| Backward-compatible capability or new option | Minor: `1.1.0` |
+| Breaking change, such as removing a command or changing an existing delivery contract incompatibly | Major: `2.0.0` |
+
+CI checks the increment and builds the ZIP on the PR. A push to `main` containing package changes builds and publishes `video-X.Y.Z.zip` under `claude-video-vX.Y.Z` on [GitHub Releases](https://github.com/jaydestro/make-video/releases). README-only edits don't cut a release. To build locally from a checkout, run `python scripts/package_plugin.py --out dist` with Python 3.9+ and a fresh output directory.
+
 ## 2. Check narration and rendering
 
 Type `/make-video onboarding` **in agent chat**, not in your terminal. In a first guided video, the agent offers onboarding when it needs a reusable setup choice, not before you describe your idea. **Set up this workspace** lets you save your provider, languages and optional video preferences for next time. **Just this video** writes nothing: ordinary defaults apply, and the agent asks directly for details it still needs. Returning users aren't interviewed again about saved choices. A specific video request overrides a saved preference without changing it. URL-only YOLO stays no-prompt.
