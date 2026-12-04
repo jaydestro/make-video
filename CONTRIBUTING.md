@@ -24,8 +24,12 @@ editing the handoff does not change its as-delivered baseline. For a persistent
 Arabic run to inspect, use `node examples/printing/render.mjs ar`. Open one
 of the Arabic burned frames and confirm
 the glyphs are joined, legible and not clipped. Pixel checks alone do not prove
-correct translation or shaping. For changes to the optional sentence-timing
-helper run `python -m unittest discover -s tests -v` with Python 3.11+.
+correct translation or shaping.
+
+With Python 3.11+, run `python -m unittest discover -s tests -v` for the
+voice helpers and gallery, installed skill links, and the README’s animated
+Moonshift preview and linked audio/video export. Run
+`python -m unittest discover -s scripts -p test_prereqs.py -v` for the readiness helper.
 
 The GitHub Actions matrix repeats the fixture on Windows, macOS and Ubuntu.
 Runner provisioning needs network access; the render itself does not. A manual
@@ -33,6 +37,21 @@ workflow dispatch can explicitly enable the **real Piper synthesis** check,
 which downloads packages and the pinned model to the CI runner. A configured
 job is not evidence that a specific platform passed: use the result for the
 commit you are releasing.
+
+## Onboarding interview smoke test
+
+Use a fresh private workspace containing the skill, not your personal defaults. Run each returning-user prompt in a new session in that same workspace.
+
+| Action | Expected evidence |
+| --- | --- |
+| Start `/make-video onboarding` with no profile on an identifiable host | No machine picker. The first setup choice is the narration route; skipping voice setup must not synthesize a proof. |
+| Select local narration and English | Inspect the local model; after authorized setup, decode the five-second proof. Record the chosen voice and actual verification result. |
+| Select Foundry instead; decline remote setup/synthesis | No local model install, Azure resource changes or billed sample. The remote route remains unverified. |
+| `onboarding save defaults: Foundry narration, portrait`; then `onboarding show defaults` | The new session reports the provider and format from the private profile, without doing a proof. A provider preference alone does not grant access. |
+| Override portrait for one landscape video, then show defaults again | The brief uses landscape; the profile still says portrait. |
+| `onboarding clear defaults`; then choose **Just this video** in a guided video | No profile is recreated, the setup offer isn't repeated, and only missing details are asked. URL-only YOLO never interrupts for onboarding. |
+
+Test a live hosted renderer or billed provider separately with explicit access. Passing the local proof or persisting a remote preference does not qualify either integration.
 
 ## Reporting an issue
 
@@ -48,8 +67,11 @@ issues privately to the maintainers, not by opening a public issue with details.
    `.gitignore`. Exclude private projects, renders, secrets and downloaded models.
    Verify `LICENSE`, the fixture NOTICE and external dependency license links.
 2. Verify both the README's direct-file prompt in a clean checkout and native
-   discovery in the host(s) being tested. With no source, the interview should
-   ask for one; with a YOLO URL, it should start without a setup prompt. In the demo delivery folder, say "I updated the
+   discovery in the host(s) being tested. On a host with selection controls, a bare invocation must
+   show Full interview and YOLO as selectable options without requiring typing. Try selecting each
+   by keyboard or pointer; cancelling must not start either mode.
+   Interview should ask for an idea; YOLO without a URL should ask for the URL and optional details together.
+   A URL alone in reply should proceed with defaults; a URL supplied up front should skip both prompts. In the demo delivery folder, say "I updated the
    handoff" before editing it (expect no new render), then add "Hold the closing
    credit one second longer." Repeat the prompt: expect 16 seconds, unchanged
    words and caption timings, a new handoff, and the original 15-second cut

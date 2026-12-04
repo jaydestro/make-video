@@ -30,6 +30,19 @@ Use this route when hosted speech is chosen; local voices and human recordings n
 
 **Where to listen (no provisioning required by this skill):**
 
+For **Azure Speech Dragon HD**, start with these six US English voices. These are Microsoft's published HD examples, not recordings from the user's account or a popularity ranking. The current voice ID for each is `en-US-<Name>:DragonHDLatestNeural`; verify regional support before synthesis. If `onboarding` already generated verified samples for these exact IDs, prefer those clips and label their source.
+
+| Name | Official sample |
+| --- | --- |
+| Ava | [Listen to Ava](https://media.githubusercontent.com/media/Azure-Samples/Cognitive-Speech-TTS/master/Blog-Samples/202409_HD_Voices/en-us-ava.wav) |
+| Andrew | [Listen to Andrew](https://media.githubusercontent.com/media/Azure-Samples/Cognitive-Speech-TTS/master/Blog-Samples/202409_HD_Voices/en-us-andrew.wav) |
+| Emma | [Listen to Emma](https://media.githubusercontent.com/media/Azure-Samples/Cognitive-Speech-TTS/master/Blog-Samples/202409_HD_Voices/en-us-emma.wav) |
+| Davis | [Listen to Davis](https://media.githubusercontent.com/media/Azure-Samples/Cognitive-Speech-TTS/master/Blog-Samples/202409_HD_Voices/en-us-davis.wav) |
+| Jenny | [Listen to Jenny](https://media.githubusercontent.com/media/Azure-Samples/Cognitive-Speech-TTS/master/Blog-Samples/202409_HD_Voices/en-us-jenny.wav) |
+| Steffan | [Listen to Steffan](https://media.githubusercontent.com/media/Azure-Samples/Cognitive-Speech-TTS/master/Blog-Samples/202409_HD_Voices/en-us-steffan.wav) |
+
+For `voices more` on this route, link the [full HD sample collection](https://github.com/Azure-Samples/Cognitive-Speech-TTS/tree/master/Blog-Samples/202409_HD_Voices) and [Voice Gallery](https://speech.microsoft.com/portal/voicegallery) for more voices and locales. Do not present Dragon HD as a voice option for a `gpt-4o-mini-tts` deployment.
+
 - [Foundry portal](https://ai.azure.com/) → Playground → Speech → Voice Gallery: filter by locale and HD; play samples or try your own non-sensitive text.
 - [Speech Studio](https://speech.microsoft.com/) → Audio Content Creation: try Azure Speech voices, styles and SSML.
 - [Azure Speech: Language and voice support](https://learn.microsoft.com/azure/ai-services/speech-service/language-support?tabs=tts): look up voices by locale and follow available sample links.

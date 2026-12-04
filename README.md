@@ -1,6 +1,10 @@
 # Make Video
 
-Turn a public article, script, or idea into a narrated video. Give the agent a URL to let it choose the shots and voice, or use the interview to direct the video yourself. [Watch a 16-second example: Moonshift](examples/moonshift/v2/landscape/burned/video.mp4?raw=true).
+Turn a public article, script, or idea into a narrated video. Give the agent a URL to let it choose the shots and voice, or use the interview to direct the video yourself.
+
+[![Moonshift animated preview: Biscuit the aviator corgi flies over a sunset skyline](examples/moonshift/preview.gif)](examples/moonshift/v2/landscape/burned/video.mp4?raw=true)
+
+**[Watch Moonshift with sound (16 seconds)](examples/moonshift/v2/landscape/burned/video.mp4?raw=true)** · [See how the animation, narration, and music were made](examples/moonshift/README.md)
 
 ## 1. Install the skill
 
@@ -27,7 +31,11 @@ copilot
 
 ## 2. Check narration and rendering
 
-Type `/make-video prereqs` **in agent chat**, not in your terminal. It checks the current host, offers usable speech routes, and can render a five-second narrated proof. The standard renderer uses FFmpeg with libass, H.264 and AAC, plus ffprobe and a font covering your caption language.
+Type `/make-video onboarding` **in agent chat**, not in your terminal. In a first guided video, the agent offers onboarding when it needs a reusable setup choice, not before you describe your idea. **Set up this workspace** lets you save your provider, languages and optional video preferences for next time. **Just this video** writes nothing: ordinary defaults apply, and the agent asks directly for details it still needs. Returning users aren't interviewed again about saved choices. A specific video request overrides a saved preference without changing it. URL-only YOLO stays no-prompt.
+
+Onboarding uses the current workspace. Choose **where narration comes from**: a local voice model or a remote provider such as Microsoft Foundry, or skip voice setup for now. You can render locally with remote speech. Local setup asks before installing missing tools or models, then checks them with a five-second narrated proof. Foundry checks deployment and Entra access instead. Saving a preference doesn't authorize setup or spending. On hosts without private persistent storage, preferences last only for the chat.
+
+**Optional design skills.** Leave visual decisions to the agent, or direct the details you care about. During onboarding it checks for existing skills and can recommend [Impeccable](https://github.com/pbakaus/impeccable) for improving an existing preview or [Frontend Design](https://github.com/anthropics/skills/tree/main/skills/frontend-design) for designing new HTML-based scenes. It explains the benefit before offering an install. Neither is required to make a video.
 
 | Narration | What you need |
 | --- | --- |
@@ -35,30 +43,65 @@ Type `/make-video prereqs` **in agent chat**, not in your terminal. It checks th
 | **Microsoft Foundry** | An Azure subscription, a supported TTS deployment (normally `gpt-4o-mini-tts`), and a caller with Microsoft Entra inference access. See the [keyless setup guide](providers/foundry.md), or ask `/make-video Set up Foundry for narration`. Provisioning and billed synthesis require permission. |
 | **Other available audio** | Use a permitted narration recording or an authorized host speech tool that can export audio. Chat read-aloud alone is not enough. |
 
-Try `/make-video voices` to hear the prerecorded gallery: [Heart](voices/af_heart.wav?raw=true), [Bella](voices/af_bella.wav?raw=true), [Nicole](voices/af_nicole.wav?raw=true), [Michael](voices/am_michael.wav?raw=true), [Fenrir](voices/am_fenrir.wav?raw=true), or [George](voices/bm_george.wav?raw=true). `voices Heart` looks up one voice; `voices more` explores other options. Listening does not install a model.
+`/make-video voices` follows the provider you chose in `onboarding` or saved for this workspace. If neither is known, it asks. Foundry choices depend on your model. **If you choose local Kokoro**, its prerecorded previews are: [Heart](voices/af_heart.wav?raw=true), [Bella](voices/af_bella.wav?raw=true), [Nicole](voices/af_nicole.wav?raw=true), [Michael](voices/am_michael.wav?raw=true), [Fenrir](voices/am_fenrir.wav?raw=true), or [George](voices/bm_george.wav?raw=true). `voices Heart` looks up one voice; `voices more` explores other options. Listening does not install a model.
 
 ## 3. Make your first video
 
-Paste this into agent chat, substituting your public article URL:
+Type `/make-video help` in agent chat for a list of the keywords and what each does. It does not start a video.
+
+**Interview: create from your own idea.** For example: `/make-video interview I want to show new volunteers how to pack a food box. I have photos from our pantry.` The agent helps shape your idea into a story and narration, one question at a time. Your words are enough; photos, clips, logos, and recordings are optional. Typing `/make-video` by itself first asks **“Full interview or YOLO?”**
+
+### What the full interview asks
+
+| Decision | What you can provide or choose |
+| --- | --- |
+| Starting material | A paragraph, a finished script, a storyboard, both, or **Other** for a mix of notes, links and files. Try the optional [copy-and-paste script and storyboard prompt](.github/skills/make-video/references/script-storyboard-template.md). The agent drafts what's missing, preserves exact wording you supply as a script, and asks for themes or references only if needed. |
+| Audience and purpose | Who is watching and what they should learn or be able to do. The closing call to action is separate and optional. |
+| Narration and languages | Choose a generated voice, your own recording, or no narrator. English is the default. “English, Spanish, Dutch” requests three versions with matching narration and captions, the same visuals timed to each take, not three subtitle tracks over English speech. Each generated voice needs to work on the chosen provider. Translated captions are a separate option; without a narrator, skip casting and plan for on-screen text instead. |
+| Files | Choose **Add files** to get the full local `drop-assets` path. In a hosted chat, attach the files or paste their contents instead. |
+| Format | Choose **Portrait**, **Landscape**, or **Choose by social channel**. Select multiple placements: TikTok, Reels, Shorts or LinkedIn vertical (1080×1920); standard YouTube or LinkedIn landscape (1920×1080); LinkedIn square (1080×1080); Instagram feed (1080×1350); or custom dimensions. Matching placements share one cut and directory, not duplicate exports. |
+| Look and sound | Choose a visual approach such as a screen walkthrough, animated explainer or footage montage. Pick any details you want to direct: pacing, branding, caption styling or music. Only selected topics need follow-ups. For generated speech you can choose a delivery style and request a voice audition. |
+| Review | Review script and storyboard together, then a short rendered preview and the exact render plan before approving production. Choosing “you decide” for creative details does not authorize spending. |
+
+### Automatic URL mode
+
+**YOLO: turn a public article into a video.** Choose YOLO and paste the article URL when prompted. Include any optional directions in the same reply, or send just the URL to use defaults. To skip the prompt, supply the URL up front. A bare URL after `/make-video` also selects YOLO:
 
 ```text
 /make-video yolo https://www.seriouseats.com/new-york-style-pizza
 ```
 
-YOLO starts without asking for setup. Add options after the URL to override individual defaults, or add `show setup` if you want to choose first. The agent follows the article's subject and language. Unless you saved different preferences, it targets 90–120 seconds and makes both landscape and portrait versions, each with a captioned MP4 and a clean MP4. Each video has an SRT, WebVTT, and JPEG thumbnail beside it. The delivery also includes the full transcript and poster/embed alt text. The storyboard preview, accuracy notes and detailed QA report stay in the versioned work folder.
+YOLO starts without asking for setup. Add options after the URL to override individual defaults, or add `show setup` if you want to choose first. English is the tested narration default. For another spoken language, `onboarding` checks your selected provider: it can offer to install a compatible local voice model or set up a supported Foundry voice with your approval. A target-language preview needs verification before production. Translated captions alone do not require another voice model. Unless you saved different preferences, it targets 90–120 seconds and makes both landscape and portrait versions, each with a captioned MP4 and a clean MP4. Each video has an SRT, WebVTT, and JPEG thumbnail beside it. The delivery also includes the full transcript and poster/embed alt text. The storyboard preview, accuracy notes and detailed QA report stay in the versioned work folder.
 
 | If you want to… | Type in chat |
 | --- | --- |
 | Direct the story, look, or voice | `/make-video interview` — get a recommended [video template](.github/skills/make-video/references/intake.md#interview-templates), choose another, or say “choose the rest.” You can also start with a type: `/make-video interview: how-to walkthrough`. |
 | Change just this cut | Add `portrait, 45 seconds, CTA: none` after the URL. |
-| Remember a choice for new videos in this workspace | `/make-video prereqs save defaults: Foundry narration, choose the voice per article` |
-| Inspect or reset those choices | `/make-video prereqs show defaults` or `/make-video prereqs clear defaults` |
+| Remember a choice for new videos in this workspace | `/make-video onboarding save defaults: Foundry narration, choose the voice per article` |
+| Inspect or reset those choices | `/make-video onboarding show defaults` or `/make-video onboarding clear defaults` |
 
 A saved provider preference does not authorize sending a script or incurring charges. Outside Copilot, use your agent's skill invocation (for example `$make-video` in Codex), or point it directly to `SKILL.md` and give the same request.
 
+**Voice catalogs are provider-specific.** The [voice guide](.github/skills/make-video/references/voice.md) links six Microsoft Dragon HD examples and the larger Azure Speech gallery. These are not voice IDs for `gpt-4o-mini-tts`. A gallery preview doesn't prove your deployment supports a voice. For another spoken language, `onboarding` can identify a compatible local model (including Hugging Face releases) or check the selected Foundry region, model and Entra access. Installs, Azure changes and paid synthesis need permission; verify the target-language sample before producing the full take.
+
 ## Find or revise a video
 
-Open the MP4 links in the delivery message. In a local checkout, the first cut is in `.local/<video-name>/completed/v1/`. To request changes, edit that version's `HANDOFF.md` and tell the agent **“I updated the handoff.”** Put any media you have permission to use in the project's `drop-assets` folder. Revisions get a new version; earlier cuts stay intact.
+Open the MP4 links in the delivery message. In a local checkout, the first cut is in `.local/<video-name>/completed/v1/`. Use `resume <project>` for unfinished work. For a delivered cut:
+
+- **Edit `completed/vN/HANDOFF.md` to request changes.** Under **Changes for the next cut**, write what should change, save it and say **“I updated the handoff.”** Attach the edited file if the chat can't see it. Use `/make-video update <path>` to identify a specific handoff. Revisions get a new version; earlier cuts stay intact.
+- **Keep `assets/vN/BRIEF.md` to rebuild a guided cut.** Frozen at plan approval, it records the decisions, links to the version's source files and contains the rebuild steps. Keep the whole versioned source snapshot, not just the Markdown file. The project-root `brief.json` is working state, not the frozen record.
+
+## Where it has been tested
+
+| Environment / variable | Evidence from the initial local test pass |
+| --- | --- |
+| Windows, Copilot CLI, repository skill | `copilot skill list` discovered `make-video`. The guided menus were exercised in a mock interview; no end-to-end interview render was approved in that exercise. |
+| Windows, installed Kokoro, English | `python scripts/prereqs.py` synthesized a fresh take and verified a 5-second H.264/AAC MP4 (150 frames), caption timing and JPEG decode. These are technical checks, not a listening review. |
+| Windows, supplied English audio + Arabic captions | `node --test tests/handoff.test.mjs` rendered the fixed fixture, checked the clean and captioned files and preserved the original handoff baseline after editing. This tests translated subtitles, not Arabic speech or agent-driven revisions. |
+| Python helper coverage | `python -m unittest discover -s tests -v` and `python -m unittest discover -s scripts -p test_prereqs.py -v` covered six shipped WAV previews, sentence timing, silence/clipping rejection and version reservation. |
+| Other hosts and providers | CI defines Linux and macOS **fixture** jobs; that is not host qualification. Claude Code, Codex/Cursor, hosted chats, and Entra-backed Foundry synthesis have not been qualified in this pass. |
+
+**Next host trials:** Use the same public or synthetic inputs on each host. Try a paragraph interview with an attachment; a URL-only YOLO run with a duration and CTA override; English plus one unverified language; two channels sharing one size plus a distinct size; and a handoff edit followed by a rebuild from the frozen brief. Record host/version, prompt count, elapsed time, verified output count and any blocker. Score discovery, intake, synthesis, encoding and delivery separately: a working interview does not establish that the host can return an MP4. See [release checks](CONTRIBUTING.md) for the offline fixtures.
 
 **Examples:** [Moonshift animated short](examples/moonshift/README.md) · [Slice Shop recipe walkthrough](examples/slice-shop/README.md) · [Printing exhibit and editable handoff](examples/printing/sample/HANDOFF.md).
 
