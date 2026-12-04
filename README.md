@@ -1,6 +1,6 @@
 # Make Video
 
-Turn a public article, a script, or an idea into a narrated video. Give your agent a URL to let it choose the shots and voice, or use the interview to direct the story yourself.
+`make-video` is an [agent skill](https://agentskills.io/) that turns a public article, a script, or an idea into a narrated video. Use it with GitHub Copilot, Claude, Codex, Cursor, ChatGPT, or another agent that supports skills. Give your agent a URL to let it choose the shots and voice, or use the interview to direct the story yourself.
 
 [![Moonshift animated preview: Biscuit the aviator corgi flies over a sunset skyline](examples/moonshift/preview.gif)](examples/moonshift/v2/landscape/burned/video.mp4?raw=true)
 
