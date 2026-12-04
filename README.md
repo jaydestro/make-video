@@ -35,7 +35,7 @@ claude plugin install video@jaydestro-video
 
 ### First-time setup
 
-**2. Check that your computer can make a narrated video.** Open your agent in the project folder. Type the command in **agent chat**, not at the shell prompt:
+**2. Check that your computer can make a narrated video.** Open your agent in the project folder. In **agent chat**, say “Use Make Video to check whether this computer is ready to make a narrated video.” Or type the command for your agent:
 
 | GitHub Copilot CLI | Claude Code (new session after install) |
 | --- | --- |
@@ -69,14 +69,14 @@ Replace `<URL>` with the article link. When Copilot finishes, open its pull requ
 
 ## Make your first video
 
-Type `/make-video` in agent chat to choose **Full interview** or **YOLO**. Or start directly:
+Once the skill is loaded, you can ask in plain language. Say “Use the Make Video skill” or type `/make-video` to choose **Full interview** or **YOLO**. To start directly, try either column below. Replace `<URL>` with a public HTTPS article link.
 
-| Goal | Example |
+| Say it in chat | Or use the command |
 | --- | --- |
-| Turn a public article into a video without an interview | `/make-video yolo https://www.seriouseats.com/new-york-style-pizza` |
-| Direct the story, visuals, or narration | `/make-video interview Show new volunteers how to pack a food box. I have photos from our pantry.` |
-| Check the workspace and choose a narration provider | `/make-video onboarding` |
-| Browse voices or list commands | `/make-video voices` or `/make-video help` |
+| “Turn this article into a narrated video: `<URL>`. Pick the shots and voice for me.” | `/make-video yolo <URL>` |
+| “Interview me about a video for new pantry volunteers. I want to show them how to pack a food box.” | `/make-video interview Show new pantry volunteers how to pack a food box.` |
+| “Which voices can I choose for the narration?” | `/make-video voices` |
+| “Show me the Make Video commands.” | `/make-video help` |
 
 For **YOLO**, a public HTTPS URL is enough. Add `portrait, 45 seconds, CTA: none` to override the defaults for one cut. For **interview**, a paragraph is enough: the agent asks one question at a time and shows the script, storyboard, and preview before the final render. Attach files in a hosted chat or use the local folder the agent gives you.
 
@@ -84,7 +84,7 @@ For **YOLO**, a public HTTPS URL is enough. Add `portrait, 45 seconds, CTA: none
 
 ## Revise a video
 
-Open the MP4 in the delivery message. To request a change, edit **Changes for the next cut** in `HANDOFF.md`, save it, and say **“I updated the handoff.”** Attach the edited file if the chat can't see it. You'll get a new version; the original stays intact. For a guided cut, keep `BRIEF.md` with the versioned source files so you can rebuild it later.
+Open the MP4 in the delivery message. To request a change, edit **Changes for the next cut** in `HANDOFF.md`, save it, and say **“I updated the handoff”** or type `/make-video update`. Attach the edited file if the chat can't see it. You'll get a new version; the original stays intact. For a guided cut, keep `BRIEF.md` with the versioned source files so you can rebuild it later.
 
 ## Documentation contents
 
