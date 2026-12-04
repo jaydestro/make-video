@@ -27,15 +27,19 @@ copilot
 
 **Prefer a manual install?** Copy the [make-video folder](.github/skills/make-video) into `.github/skills/` for Copilot, `.claude/skills/` for Claude Code, or `.agents/skills/` for Codex or Cursor. Reload skills or start a new chat. Update a manual copy by replacing the whole folder.
 
-**Claude Code plugin:** From a checkout containing the plugin, run these shell commands at the repository root. This registers the local marketplace and installs `video` for your user; don't also install a standalone copy for Claude.
+**Claude Code plugin:** Run these shell commands to register the repository marketplace and install `video` for your user. Use either the plugin or the standalone skill, not both.
 
 ```sh
-claude plugin marketplace add ./
+claude plugin marketplace add jaydestro/make-video
 claude plugin install video@jaydestro-video
 claude plugin details video
 ```
 
-In a new Claude Code session, type `/video:make-video help`, or `/video:make-video yolo <public HTTPS URL>`. For a one-session trial without installing, run `claude --plugin-dir .github/skills` from the repository root. Once the marketplace is on the default branch, remote users can replace `./` in the first command with `jaydestro/make-video`. To update, refresh the marketplace (`claude plugin marketplace update jaydestro-video`), then run `claude plugin update video@jaydestro-video`. The plugin loads the same skill and references as Copilot; it doesn't install FFmpeg or a voice model.
+In a new Claude Code session, type `/video:make-video help`, or `/video:make-video yolo <public HTTPS URL>`. To register a local checkout instead, replace `jaydestro/make-video` with `./` in the first command. To update, run `claude plugin marketplace update jaydestro-video`, then `claude plugin update video@jaydestro-video`. The plugin loads the same skill and references as Copilot; it doesn't install FFmpeg or a voice model.
+
+**Claude on the web:** Download `video-X.Y.Z.zip` from the [Claude plugin releases](https://github.com/jaydestro/make-video/releases), then open [Your plugins](https://claude.ai/customize/plugins/yours) and choose **Add → Upload plugin**. Select the ZIP, enable the plugin, and start a fresh chat. This personal install doesn't require a public directory submission.
+
+**ChatGPT:** In the tested chat, the setup prompt was: `Install the make-video skill from https://github.com/jaydestro/make-video and reload it.` Then ask for `make-video help`. Rendering still depends on the tools available in that session.
 
 **Using a hosted chat without a skill picker?** Provide the [whole skill folder](.github/skills/make-video), including `references/`, and say `Follow this skill to make a narrated video.` The session needs exportable speech, a renderer, and a way to return files to deliver an MP4. A text-only session can still prepare a script and storyboard.
 
@@ -119,7 +123,9 @@ Open the MP4 links in the delivery message. In a local checkout, the first cut i
 | Windows, installed Kokoro, English | `python scripts/prereqs.py` synthesized a fresh take and verified a 5-second H.264/AAC MP4 (150 frames), caption timing and JPEG decode. These are technical checks, not a listening review. |
 | Windows, supplied English audio + Arabic captions | `node --test tests/handoff.test.mjs` rendered the fixed fixture, checked the clean and captioned files and preserved the original handoff baseline after editing. This tests translated subtitles, not Arabic speech or agent-driven revisions. |
 | Python helper coverage | `python -m unittest discover -s tests -v` and `python -m unittest discover -s scripts -p test_prereqs.py -v` covered six shipped WAV previews, sentence timing, silence/clipping rejection and version reservation. |
-| Other hosts and providers | CI defines Linux and macOS **fixture** jobs; that is not host qualification. Claude Code, Codex/Cursor, hosted chats, and Entra-backed Foundry synthesis have not been qualified in this pass. |
+| ChatGPT | Operator-tested installation by repository URL and reload. This is setup evidence, not a guarantee of rendering or persistence across chats. |
+| Claude Code | The `video` plugin registered in an isolated CLI profile; its inventory exposed the `make-video` skill. This checks registration, not a Claude web render. |
+| Other hosts and providers | Linux and macOS CI exercise the render fixtures. Codex/Cursor and live Entra-backed Foundry synthesis have not been qualified in this pass. |
 
 **Next host trials:** Use the same public or synthetic inputs on each host. Try a paragraph interview with an attachment; a URL-only YOLO run with a duration and CTA override; English plus one unverified language; two channels sharing one size plus a distinct size; and a handoff edit followed by a rebuild from the frozen brief. Record host/version, prompt count, elapsed time, verified output count and any blocker. Score discovery, intake, synthesis, encoding and delivery separately: a working interview does not establish that the host can return an MP4. See [release checks](CONTRIBUTING.md) for the offline fixtures.
 
