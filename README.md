@@ -10,64 +10,30 @@ For a technical walkthrough, [watch Azure Cosmos DB with Python](examples/cosmos
 
 ## Install for your agent
 
-| Tested agent | How the skill was installed |
-| --- | --- |
-| [GitHub Copilot CLI](#on-my-computer) | Started `copilot` in a clone of this repository; it loaded the checked-in skill. |
-| [ChatGPT](#in-a-hosted-chat) | Asked ChatGPT to install the skill from the repository URL and reload it. |
-| [Claude Code](#on-my-computer) | Added this repository as a plugin marketplace and installed `video@jaydestro-video`. |
-| [GitHub Copilot cloud agent](#on-a-github-copilot-cloud-worker) | Used the skill checked into the task repository at `.github/skills/make-video/`. |
+Choose one row for your agent, then run [first-time setup](#first-time-setup). Already set up? [Make your first video](#make-your-first-video).
 
-Already installed? On your computer, start with [first-time setup](#first-time-setup). If you're already set up, [make your first video](#make-your-first-video).
-
-## On my computer
-
-**1. Install for your agent.** For **GitHub Copilot CLI**, run **one** installer from your project root, then type `/skills reload` in Copilot chat. If you're already in a clone of this repository, just start `copilot`.
-
-| Installer | Install | Update |
+| Agent | Install | Activate |
 | --- | --- | --- |
-| [Skills CLI](https://github.com/vercel-labs/skills) | `npx skills add jaydestro/make-video --skill make-video --agent github-copilot` | `npx skills update make-video` |
-| [Microsoft APM](https://github.com/microsoft/apm) | `apm install jaydestro/make-video/.github/skills/make-video --target copilot` | `apm update --target copilot` |
+| GitHub Copilot CLI | In the project terminal: `npx skills add jaydestro/make-video --skill make-video --agent github-copilot` | In Copilot chat: `/skills reload` |
+| Claude Code | In the terminal, run `claude plugin marketplace add jaydestro/make-video`, then `claude plugin install video@jaydestro-video` | Start a new Claude Code session. |
+| Codex or Cursor | Copy the complete [skill folder](.github/skills/make-video) to `.agents/skills/make-video/` in the project. | Reload skills or start a new chat. |
+| ChatGPT | In chat: `Install the make-video skill from https://github.com/jaydestro/make-video and reload it.` | Continue in the same chat. |
+| Claude web | Download `video-X.Y.Z.zip` from [Releases](https://github.com/jaydestro/make-video/releases). In [Your plugins](https://claude.ai/customize/plugins/yours), choose **Add → Upload plugin** and select the ZIP. | Enable the plugin and start a new chat. |
+| GitHub Copilot cloud agent | Check the complete [skill folder](.github/skills/make-video) into the task repository at `.github/skills/make-video/` and enable Copilot cloud agent. | Assign an issue to Copilot whose task says `Use the make-video skill`. |
 
-**Claude Code:** Register the marketplace and install the plugin in your terminal:
+The `npx` installer needs Node.js/npm. If this repository is already cloned, Copilot CLI can load its checked-in skill without another install. See [manual installation, APM, and updates](docs/setup.md) for alternatives. Always include the skill's `references/` and `scripts/` folders.
 
-```sh
-claude plugin marketplace add jaydestro/make-video
-claude plugin install video@jaydestro-video
-```
+For hosted chats, attach source files in the chat. For hosted chats and cloud workers, request downloadable outputs rather than paths on the worker.
 
-### First-time setup
+## First-time setup
 
-**2. Check that your computer can make a narrated video.** Open your agent in the project folder. In **agent chat**, say “Use Make Video to check whether this computer is ready to make a narrated video.” Or type the command for your agent:
+Open the agent in the project folder or hosted session where the work will run. In **agent chat**, say **“Use Make Video to check whether this workspace is ready to make a narrated video.”** Or use `/make-video onboarding` (`/video:make-video onboarding` in Claude Code).
 
-| GitHub Copilot CLI | Claude Code (new session after install) |
-| --- | --- |
-| `/make-video onboarding` | `/video:make-video onboarding` |
+The agent checks what's installed and asks where narration should come from: **local** speech generation, **Microsoft Foundry** billed remote speech, or **skip** to decide later. It asks before installing missing tools or using paid speech. Choose **Save for this workspace** to reuse preferences or **Use this time only** to leave them unsaved.
 
-The agent checks what's already installed, then asks where the voice should come from. Choose **local** to generate speech on this computer, **Microsoft Foundry** to use a billed remote voice, or **skip** to decide later. It asks before downloading missing tools or using paid speech. Choose **Save for this workspace** to reuse your preferences or **Use this time only** to leave them unsaved.
+**For the Foundry CLI route:** install [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli), run `az login`, and complete Microsoft Entra sign-in in the environment running narration. You need an Azure subscription; the bundled helper also needs Python 3.10+. Onboarding checks access and helps create a speech deployment with approval. GitHub CLI (`gh`), Bicep and `azd` are **not required**. Local narration needs no Azure login. [Full requirements](docs/setup.md#requirements-by-route) · [Foundry setup](providers/foundry.md#install-and-sign-in).
 
-If you set up narration, the agent makes a five-second “Hello, world!” video or tells you what's missing. This is a setup check, not your first project. If you skip voice setup, there's no test video. [Technical onboarding details](docs/setup.md#what-onboarding-checks).
-
-**3. [Make your first video](#make-your-first-video).** In Claude Code, use `/video:make-video` instead of `/make-video`.
-
-## In a hosted chat
-
-**ChatGPT:** Start a chat and say: `Install the make-video skill from https://github.com/jaydestro/make-video and reload it.` Then say `Use make-video in YOLO mode with this public article: <URL>. Return the video as a download.`
-
-**Claude on the web:** Download `video-X.Y.Z.zip` from [GitHub Releases](https://github.com/jaydestro/make-video/releases). In [Your plugins](https://claude.ai/customize/plugins/yours), choose **Add → Upload plugin**, select the ZIP, enable it, and start a fresh chat.
-
-Attach any photos, clips, or recordings directly in the chat.
-
-## On a GitHub Copilot cloud worker
-
-In a repository with the [skill folder](.github/skills/make-video) checked in and Copilot cloud agent enabled, create an issue, paste a task like this, and assign it to **Copilot**:
-
-```text
-Use the make-video skill in YOLO mode with this public article: <URL>.
-Make a portrait video. Return a downloadable ZIP with the MP4, captions,
-thumbnail, and editable handoff. Put the download link in the task PR.
-```
-
-Replace `<URL>` with the article link. When Copilot finishes, open its pull request and download the ZIP.
+With narration authorized, the agent makes a five-second “Hello, world!” proof or reports what's missing. Skipping voice setup produces no test video. Hosted onboarding checks the hosted environment, not the operator's computer.
 
 ## Make your first video
 
