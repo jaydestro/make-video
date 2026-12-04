@@ -27,7 +27,7 @@ For hosted chats, attach source files in the chat. For hosted chats and cloud wo
 
 ## First-time setup
 
-Open the agent in the project folder or hosted session where the work will run. In **agent chat**, say **“Use Make Video to check whether this workspace is ready to make a narrated video.”** Or use `/make-video onboarding` (`/video:make-video onboarding` in Claude Code).
+Open the agent in the project folder or hosted session where the work will run, then start onboarding using the [command table below](#make-your-first-video).
 
 The agent checks what's installed and asks where narration should come from: **local** speech generation, **Microsoft Foundry** billed remote speech, or **skip** to decide later. It asks before installing missing tools or using paid speech. Choose **Save for this workspace** to reuse preferences or **Use this time only** to leave them unsaved.
 
@@ -37,26 +37,26 @@ With narration authorized, the agent makes a five-second “Hello, world!” pro
 
 ## Make your first video
 
-Use either column in **agent chat**. Prefix keywords with `/make-video` (`/video:make-video` in Claude Code). For example: `/make-video yolo <URL>`. Replace angle-bracketed values with your own; square brackets mark optional values.
+Use either column in **agent chat**. In Claude Code, replace `/make-video` with `/video:make-video`. Replace angle-bracketed values with your own; square brackets mark optional values.
 
-| Keyword | Natural-language alternative |
+| Command | Natural-language alternative |
 | --- | --- |
-| *(none)* | “Use Make Video.” |
-| `help` | “Show the Make Video commands.” |
-| `interview <idea>` | “Help me plan a video about packing pantry food boxes.” |
-| `yolo [<URL>]` or just `<URL>` | “Turn this article into a video: `<URL>`.” |
-| `show setup` *(after the URL)* | “Let me choose the video settings first.” |
-| `CTA: <action or link>` *(after the URL)* | “End by asking viewers to visit `<link>`.” |
-| `onboarding` | “Check whether this workspace is ready to make videos.” |
-| `onboarding show defaults` | “Show my saved video preferences.” |
-| `onboarding save defaults: <preferences>` | “Save portrait format as my preference for future videos here.” |
-| `onboarding clear defaults` | “Clear my saved video preferences.” |
-| `voices` | “Which narration voices can I choose?” |
-| `voices more` | “Show more voices.” |
-| `voices <name or ID>` | “Show me the Heart voice.” |
-| `foundry` | “Set up Foundry for narration.” |
-| `resume <project>` | “Continue my unfinished `<project>` video.” |
-| `update [<handoff-path>]` | “I updated the handoff.” |
+| `/make-video` | “Use Make Video.” |
+| `/make-video help` | “Show the Make Video commands.” |
+| `/make-video interview <idea>` | “Help me plan a video about packing pantry food boxes.” |
+| `/make-video yolo [<URL>]` | “Turn this article into a video: `<URL>`.” |
+| `/make-video yolo <URL> show setup` | “Make a video from `<URL>`, but let me choose the settings first.” |
+| `/make-video yolo <URL> CTA: <action or link>` | “Turn `<URL>` into a video and end by asking viewers to visit `<link>`.” |
+| `/make-video onboarding` | “Check whether this workspace is ready to make videos.” |
+| `/make-video onboarding show defaults` | “Show my saved video preferences.” |
+| `/make-video onboarding save defaults: <preferences>` | “Save portrait format as my preference for future videos here.” |
+| `/make-video onboarding clear defaults` | “Clear my saved video preferences.” |
+| `/make-video voices` | “Which narration voices can I choose?” |
+| `/make-video voices more` | “Show more voices.” |
+| `/make-video voices <name or ID>` | “Show me the Heart voice.” |
+| `/make-video foundry` | “Set up Foundry for narration.” |
+| `/make-video resume <project>` | “Continue my unfinished `<project>` video.” |
+| `/make-video update [<handoff-path>]` | “I updated the handoff.” |
 
 Use a public HTTPS article URL for **YOLO**; the agent makes the creative choices. Use **interview** to shape the story one question at a time. Add directions such as `portrait, 45 seconds, CTA: none` to either mode.
 
