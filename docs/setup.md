@@ -44,6 +44,8 @@ English is the tested default. Requesting multiple video languages means separat
 
 Say **"Use Make Video onboarding with Microsoft Foundry. Help me install Azure CLI and sign in if needed."** An Azure account alone is not a ready narration service.
 
+For provider setup alone, use **`/make-video foundry`** or **"Set up Foundry for narration."** It stops after the authorized setup; onboarding adds the workspace readiness and separately authorized proof.
+
 The agent checks what it can discover and asks one unanswered question at a time: which tenant/subscription to use, whether to reuse an account or create one, the region if creating one, and who will call the speech API. It then presents the exact missing resources or roles, cost estimate, and sample text for approval. It does not ask you to know model endpoints, token audiences, resource IDs, or deployment syntax; it discovers those after sign-in.
 
 If you cannot create resources or assign roles, onboarding gives your administrator the precise requested change. Creating a deployment and using it are separate permissions: the caller needs `Cognitive Services OpenAI User` at the account, while provisioning needs resource-management permission. Signing into Azure or GitHub does not grant these roles.

@@ -6,6 +6,7 @@ Version numbers below refer to published Claude Code plugin releases. Earlier sk
 
 - Added an optional cross-platform Entra-only Foundry helper for dependency/session checks, deployment preflight, and explicitly approved text-to-WAV synthesis.
 - Made route-specific requirements and Azure CLI sign-in part of Foundry onboarding, including standalone skill installs.
+- Added the `foundry` keyword as an alias for "Set up Foundry for narration".
 - Encouraged proactive subagent use for substantial independent work, with scoped permissions and main-agent verification.
 
 ## [Claude plugin 1.0.1](https://github.com/jaydestro/make-video/releases/tag/claude-video-v1.0.1)
