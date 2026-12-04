@@ -10,7 +10,7 @@ For a technical walkthrough, [watch Azure Cosmos DB with Python](examples/cosmos
 
 ## Install for your agent
 
-Choose one row for your agent, then run [first-time setup](#first-time-setup). Already set up? [Make your first video](#make-your-first-video).
+Choose one row for your agent, then [start onboarding](#start-onboarding). Already set up? [Make your first video](#make-your-first-video).
 
 | Agent | Install | Activate |
 | --- | --- | --- |
@@ -25,11 +25,11 @@ The `npx` installer needs Node.js/npm. In a clone of this repository, start Copi
 
 For hosted chats, attach source files in the chat. For hosted chats and cloud workers, request downloadable outputs rather than paths on the worker.
 
-## First-time setup
+### Start onboarding
 
-Open the agent in the project folder or hosted session where the work will run, then start onboarding using the [command table below](#make-your-first-video).
+In the project folder or hosted session where videos will be made, run `/make-video onboarding` in Copilot CLI or Cursor, `/video:make-video onboarding` in Claude Code, or `$make-video onboarding` in Codex. In ChatGPT, Claude web, or a Copilot cloud agent issue, say `Use make-video to check video readiness.`
 
-The agent checks what's installed and asks where narration should come from: **local** speech generation, **Microsoft Foundry** billed remote speech, or **skip** to decide later. It asks before installing missing tools or using paid speech. Choose **Save for this workspace** to reuse preferences or **Use this time only** to leave them unsaved.
+The agent checks what's installed and asks where narration should come from: **Local voice model**, a **Remote voice provider** such as billed Microsoft Foundry speech, or **Skip voice setup for now**. It asks before installing missing tools or using paid speech. Choose **Save for this workspace** to reuse preferences or **Use this time only** to leave them unsaved.
 
 **For the Foundry CLI route:** install [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli), run `az login`, and complete Microsoft Entra sign-in in the environment running narration. You need an Azure subscription; the bundled helper also needs Python 3.10+. Onboarding checks access and helps create a speech deployment with approval. [Full requirements](docs/setup.md#requirements-by-route) · [Foundry setup](providers/foundry.md#install-and-sign-in).
 
@@ -37,7 +37,7 @@ With narration authorized, the agent makes a five-second “Hello, world!” pro
 
 ## Make your first video
 
-Use either column in **agent chat**. In Claude Code, replace `/make-video` with `/video:make-video`. Replace angle-bracketed values with your own; square brackets mark optional values.
+Use either column in **agent chat**. In Claude Code, replace `/make-video` with `/video:make-video`; in Codex, use `$make-video`. Replace angle-bracketed values with your own; square brackets mark optional values.
 
 | Command | Natural-language alternative |
 | --- | --- |
