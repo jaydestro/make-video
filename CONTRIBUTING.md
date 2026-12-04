@@ -7,8 +7,10 @@ Document the source and redistribution rights of all new fixtures.
 
 ## Before opening a pull request
 
+For project documentation alone, skip the render matrix, version bump, and changelog entry. For README and `docs/` edits, run `python -m unittest test_documentation.ShippedDocumentation.test_getting_started_links` from `tests/`. The installed skill and its references are shipped behavior, not project documentation.
+
 From the repository root, with Node 22+, FFmpeg with libass, ffprobe and a font
-supporting Arabic (see the README), run:
+supporting Arabic, run the following for changes that affect video production:
 
 ```text
 node examples/printing/render.mjs en

@@ -1,0 +1,14 @@
+# Changelog
+
+Version numbers below refer to published Claude Code plugin releases. Earlier skill changes are grouped by date rather than assigned retroactive versions.
+
+## [Claude plugin 1.0.0](https://github.com/jaydestro/make-video/releases/tag/claude-video-v1.0.0) — 2026-12-04
+
+- Packaged the existing skill as `video@jaydestro-video`, available in Claude Code as `/video:make-video`.
+- Added a versioned plugin ZIP for installation on Claude web, plus CI checks for package contents and semantic version increments.
+
+## Earlier skill changes
+
+- **2026-12-04:** Added public installation instructions, workspace onboarding, provider-specific voice browsing, guided format choices, and a frozen rebuild brief alongside the editable handoff.
+- **2026-12-03:** Added a local voice gallery, a five-second narration and render proof, versioned multi-format delivery, and checks for narration timing and follow-along captions.
+- **2026-11-20:** Added portable video production instructions and editable revision handoffs.

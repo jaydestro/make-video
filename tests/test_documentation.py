@@ -24,6 +24,21 @@ def local_path(document, href):
 
 
 class ShippedDocumentation(unittest.TestCase):
+    def test_getting_started_links(self):
+        for doc in [ROOT / "README.md", ROOT / "CHANGELOG.md", *(ROOT / "docs").rglob("*.md")]:
+            for match in LINK.finditer(doc.read_text(encoding="utf-8")):
+                href = match[1] or match[2]
+                url = urlsplit(href)
+                if url.scheme or url.netloc:
+                    continue
+                target = local_path(doc, href) or doc
+                with self.subTest(document=doc.name, href=href):
+                    self.assertTrue(target.exists(), f"Missing documentation target: {target}")
+                    if url.fragment and target.suffix == ".md":
+                        headings = re.findall(r"^#{1,6}\s+(.+)$", target.read_text(encoding="utf-8"), re.M)
+                        anchors = {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings}
+                        self.assertIn(unquote(url.fragment), anchors)
+
     def test_installed_skill_file_links_resolve_inside_bundle(self):
         references = sorted((SKILL / "references").rglob("*.md"))
         self.assertTrue(references, "Missing bundled reference docs")

@@ -1,0 +1,13 @@
+# Claude plugin packaging and releases
+
+The [marketplace](../.claude-plugin/marketplace.json) registers the `video` plugin. Its [manifest](../.github/skills/.claude-plugin/plugin.json) points at the same `make-video` skill Copilot uses. Neither the marketplace install nor the release ZIP installs rendering tools.
+
+To try a checkout, run `claude plugin marketplace add ./` from the repository root, then `claude plugin install video@jaydestro-video`. Use `claude plugin details video` to inspect registration. For a one-session trial, use `claude --plugin-dir .github/skills`. To update an installed copy, run `claude plugin marketplace update jaydestro-video`, then `claude plugin update video@jaydestro-video`.
+
+## Cut a release
+
+Changes only to the project documentation (such as the README, host guides, or contributor notes) need no version bump or changelog entry. The Markdown under `.github/skills/make-video/` is different: it is the shipped agent behavior and follows the release rules below.
+
+1. If a PR changes the shipped skill, manifest, or license, bump the manifest version once according to the highest-impact change: **patch** for a compatible fix, **minor** for a compatible new option, **major** for a breaking change. From `1.0.0`, those are `1.0.1`, `1.1.0`, and `2.0.0` respectively.
+2. Record user-visible changes in the [changelog](../CHANGELOG.md). Build a local copy with `python scripts/package_plugin.py --out dist` (Python 3.9+, fresh output directory).
+3. The [release workflow](../.github/workflows/claude-plugin.yml) checks the increment and builds the ZIP on the PR. A qualifying push to `main` publishes `video-X.Y.Z.zip` under `claude-video-vX.Y.Z` on [GitHub Releases](https://github.com/jaydestro/make-video/releases). Repository documentation-only changes outside the package do not cut a release.

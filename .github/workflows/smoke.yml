@@ -1,7 +1,16 @@
 name: Offline narrated video
 on:
   push:
+    paths-ignore: &project_docs
+      - 'README.md'
+      - 'CHANGELOG.md'
+      - 'CONTRIBUTING.md'
+      - 'docs/**'
+      - 'examples/**/README.md'
+      - 'voices/README.md'
+      - 'providers/*.md'
   pull_request:
+    paths-ignore: *project_docs
   workflow_dispatch:
     inputs:
       neural:

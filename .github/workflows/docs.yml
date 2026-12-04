@@ -1,0 +1,22 @@
+name: Getting started links
+on:
+  push:
+    paths: &guides
+      - 'README.md'
+      - 'CHANGELOG.md'
+      - 'docs/**'
+      - '.github/workflows/docs.yml'
+  pull_request:
+    paths: *guides
+
+permissions:
+  contents: read
+
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check documentation links without installing media tools
+        working-directory: tests
+        run: python3 -m unittest test_documentation.ShippedDocumentation.test_getting_started_links
