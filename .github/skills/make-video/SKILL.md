@@ -18,7 +18,7 @@ Read the user's request, not just slash-command arguments. A skill picker select
 | `help` | Return only the [keyword glossary](#keyword-glossary) and stop. Do not start intake, look up projects or defaults, run a proof, or render anything. |
 | `onboarding` or "check video readiness" | Follow the [workspace setup interview](references/readiness.md). Inspect this host, help the user choose preferences, and prove only the selected, authorized route. Show/save/clear defaults alone never runs a proof. |
 | `voices`, `voices more` or `voices <name>` | Follow the readiness reference for the chosen narration provider. If no provider was chosen or saved, ask local or Foundry first. Browse only; do not install or synthesize. |
-| "Set up Foundry for narration" without a video request | Follow the optional Foundry setup in the voice reference. Stop after the authorized setup; do not start an interview or synthesize a sample without permission. |
+| `foundry` or "Set up Foundry for narration" without a video request | Follow the optional Foundry setup in the voice reference. Stop after the authorized setup; do not start an interview or synthesize a sample without permission. |
 | "I updated the handoff", "the handoff has been updated", or `update [path]` | Revise from the edited `HANDOFF.md` as described in the delivery reference. This takes precedence over URL detection or new-project intake. |
 | An idea in the user's own words, `interview`, or "interview me for a new video" | Start guided creation. Treat their description as the starting brief; ask only the next unanswered question. Use any supplied assets or source URL as inputs to the interview, not a reason to switch modes. |
 | `yolo <URL>` or "turn this URL into a video" | Start a **new** URL video without a setup prompt. Honor inline instructions and use defaults for the rest. Show setup only if explicitly requested. |
@@ -53,7 +53,7 @@ Type `/make-video` alone to choose **Full interview** or **YOLO**, or name the m
 | First use or a setup change | `onboarding` | Set reusable preferences for this workspace and check video readiness. Optional: skip setup to use defaults and supply missing details per video. |
 | Workspace preferences | `onboarding show defaults` / `onboarding save defaults: <preferences>` / `onboarding clear defaults` | View, save, or clear preferences for future videos here. Does not change existing cuts. |
 | Browse before choosing a voice | `voices` / `voices more` / `voices <name or ID>` | List, expand or look up voices for your chosen provider. Local Kokoro previews are not installed voices; Foundry choices depend on your model. |
-| Optional provider setup | `Set up Foundry for narration` | Configure Microsoft Foundry narration. Provisioning and paid speech require permission. |
+| Optional provider setup | `foundry` | Configure Microsoft Foundry narration. Also accepts "Set up Foundry for narration". Provisioning and paid speech require permission. |
 | Unfinished video | `resume <project>` | Continue where you left off. |
 | Delivered video | `update [path to HANDOFF.md]` (or `I updated the handoff`) | Make a revised cut from the edited handoff without replacing the original. |
 

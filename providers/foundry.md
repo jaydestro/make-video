@@ -4,6 +4,8 @@ Local models cost nothing per speech request and can run offline. Choose Foundry
 
 ## Install and sign in
 
+In agent chat, use **`/make-video foundry`** or say **"Set up Foundry for narration."** This configures the provider; paid speech still requires separate permission. Use `/make-video onboarding` when you also want the workspace readiness and narrated-video proof.
+
 For Foundry narration on your computer, install **Azure CLI** and sign in with **Microsoft Entra ID**. The bundled helper also needs **Python 3.10+**, with no extra Python packages. Azure CLI is `az`; GitHub CLI (`gh`), Azure Developer CLI (`azd`), Bicep, and local voice-model downloads are not required.
 
 | Platform | Azure CLI setup |

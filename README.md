@@ -37,42 +37,34 @@ With narration authorized, the agent makes a five-second “Hello, world!” pro
 
 ## Make your first video
 
-Once the skill is loaded, say **“Turn this article into a narrated video: `<URL>`. Pick the shots and voice for me.”** Or use `/make-video yolo <URL>`. Replace `<URL>` with a public HTTPS article link.
+Use either column in **agent chat**. Prefix keywords with `/make-video` (`/video:make-video` in Claude Code). For example: `/make-video yolo <URL>`. Replace angle-bracketed values with your own; square brackets mark optional values.
 
-For **YOLO**, a URL is enough. Add `portrait, 45 seconds, CTA: none` to override the defaults for one cut. For **interview**, describe the idea in a paragraph: the agent asks one question at a time and shows the script, storyboard, and preview before the final render. Attach files in a hosted chat or use the local folder the agent gives you.
+| Keyword | Natural-language alternative |
+| --- | --- |
+| *(none)* | “Use Make Video.” |
+| `help` | “Show the Make Video commands.” |
+| `interview <idea>` | “Help me plan a video about packing pantry food boxes.” |
+| `yolo [<URL>]` or just `<URL>` | “Turn this article into a video: `<URL>`.” |
+| `show setup` *(after the URL)* | “Let me choose the video settings first.” |
+| `CTA: <action or link>` *(after the URL)* | “End by asking viewers to visit `<link>`.” |
+| `onboarding` | “Check whether this workspace is ready to make videos.” |
+| `onboarding show defaults` | “Show my saved video preferences.” |
+| `onboarding save defaults: <preferences>` | “Save portrait format as my preference for future videos here.” |
+| `onboarding clear defaults` | “Clear my saved video preferences.” |
+| `voices` | “Which narration voices can I choose?” |
+| `voices more` | “Show more voices.” |
+| `voices <name or ID>` | “Show me the Heart voice.” |
+| `foundry` | “Set up Foundry for narration.” |
+| `resume <project>` | “Continue my unfinished `<project>` video.” |
+| `update [<handoff-path>]` | “I updated the handoff.” |
+
+Use a public HTTPS article URL for **YOLO**; the agent makes the creative choices. Use **interview** to shape the story one question at a time. Add directions such as `portrait, 45 seconds, CTA: none` to either mode.
 
 **Hear a local voice:** [Heart](examples/voices/af_heart.wav?raw=true), [Bella](examples/voices/af_bella.wav?raw=true), [Nicole](examples/voices/af_nicole.wav?raw=true), [Michael](examples/voices/am_michael.wav?raw=true), [Fenrir](examples/voices/am_fenrir.wav?raw=true), or [George](examples/voices/bm_george.wav?raw=true).
 
-## Commands and natural-language alternatives
-
-Use either column in **agent chat** after loading the skill. In Claude Code, replace `/make-video` with `/video:make-video`. The words in angle brackets are values you supply.
-
-| Command or keyword | Natural-language alternative |
-| --- | --- |
-| `/make-video` | “Use the Make Video skill.” Opens the Full interview / YOLO chooser. |
-| `/make-video help` | “Show me all the Make Video commands.” |
-| `/make-video interview <idea>` | “Interview me about a video for new pantry volunteers. I want to show them how to pack a food box.” |
-| `/make-video yolo` | “Let's make a video from an article. Ask me for the URL.” |
-| `/make-video yolo <URL>` | “Turn this article into a narrated video: `<URL>`. Choose the shots and voice.” |
-| `/make-video <URL>` | “Make a video from this URL: `<URL>`.” A bare public HTTPS URL also starts YOLO. |
-| `/make-video yolo <URL> show setup` | “Make a video from `<URL>`, but let me choose the settings first.” |
-| `/make-video yolo <URL> CTA: <action or link>` | “Turn `<URL>` into a video and end by asking viewers to `<action>`.” |
-| `/make-video onboarding` | “Check whether this workspace is ready to make narrated videos.” |
-| `/make-video onboarding show defaults` | “Show my saved Make Video preferences for this workspace.” |
-| `/make-video onboarding save defaults: <preferences>` | “Save Foundry narration and portrait format as my preferences for future videos here.” |
-| `/make-video onboarding clear defaults` | “Clear my saved Make Video preferences for this workspace.” |
-| `/make-video voices` | “Which narration voices can I choose from?” |
-| `/make-video voices more` | “Show me more voices for my selected narration provider.” |
-| `/make-video voices <name or ID>` | “Show me the Heart voice.” |
-| `Set up Foundry for narration` | “Configure Microsoft Foundry as my narration provider.” |
-| `/make-video resume <project>` | “Continue my unfinished `<project>` video.” |
-| `/make-video update [path to HANDOFF.md]` | “I updated the handoff.” Or: “Revise the video using this edited handoff: `<path>`.” |
-
-For Foundry, setup approval and permission to send narration are separate decisions. Browsing voices or changing saved preferences leaves existing videos unchanged.
-
 ## Revise a video
 
-Open the MP4 in the delivery message. To request a change, edit **Changes for the next cut** in `HANDOFF.md`, save it, and say **“I updated the handoff”** or type `/make-video update`. Attach the edited file if the chat can't see it. You'll get a new version; the original stays intact. For a guided cut, keep `BRIEF.md` with the versioned source files so you can rebuild it later.
+Edit **Changes for the next cut** in the delivered `HANDOFF.md`, then use `update` from the table above. Attach the edited file if the chat can't see it. You'll get a new version; the original stays intact. For a guided cut, keep `BRIEF.md` with the versioned source files so you can rebuild it later.
 
 ## Documentation contents
 
