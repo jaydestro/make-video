@@ -1,6 +1,6 @@
 # Claude plugin packaging and releases
 
-The [marketplace](../.claude-plugin/marketplace.json) registers the `video` plugin. Its [manifest](../.github/skills/.claude-plugin/plugin.json) points at the same `make-video` skill Copilot uses. Neither the marketplace install nor the release ZIP installs rendering tools.
+The [marketplace](../.claude-plugin/marketplace.json) registers the `video` plugin. Its [manifest](../.github/skills/.claude-plugin/plugin.json) packages the same `make-video` agent skill that every other host installs. Neither the marketplace install nor the release ZIP installs rendering tools.
 
 To try a checkout, run `claude plugin marketplace add ./` from the repository root, then `claude plugin install video@jaydestro-video`. Use `claude plugin details video` to inspect registration. For a one-session trial, use `claude --plugin-dir .github/skills`. To update an installed copy, run `claude plugin marketplace update jaydestro-video`, then `claude plugin update video@jaydestro-video`.
 
