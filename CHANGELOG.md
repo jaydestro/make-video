@@ -2,6 +2,10 @@
 
 Version numbers below refer to published Claude Code plugin releases unless marked unreleased. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
+## 1.2.15
+
+- Guide local Azure OpenAI onboarding through reusing an approved deployment or setting up the exact model and an Entra-only account when needed, without passing keys.
+
 ## 1.2.14
 
 - Guide local Azure Speech onboarding through approved Entra sign-in, Speech resource selection, and a separately authorized export proof.

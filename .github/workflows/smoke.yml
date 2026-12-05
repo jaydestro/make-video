@@ -3,6 +3,8 @@ on:
   push:
     paths: &skill_paths
       - '.github/skills/make-video/**'
+      - '!.github/skills/make-video/references/readiness.md'
+      - '!.github/skills/make-video/references/voice.md'
       - '.github/scripts/install-windows-ffmpeg.ps1'
       - '.github/workflows/smoke.yml'
       - 'examples/voices/**'
