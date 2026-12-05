@@ -2,6 +2,11 @@
 
 Version numbers below refer to published Claude Code plugin releases. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
+## 1.2.0
+
+- Allowed API-key authentication for Foundry narration when the account permits it and the user chooses it. Microsoft Entra ID remains recommended. Keys stay in an environment variable and are never requested in chat, printed, or saved.
+- Added `--auth key` to the Foundry helper's `doctor` and `synthesize` commands.
+
 ## 1.1.0
 
 - Added an optional cross-platform Entra-only Foundry helper for dependency/session checks, deployment preflight, and explicitly approved text-to-WAV synthesis.

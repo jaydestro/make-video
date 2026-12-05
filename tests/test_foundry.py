@@ -221,6 +221,73 @@ class FoundryHelper(unittest.TestCase):
         self.assertIsInstance(self.build_opener.call_args.args[0], foundry.NoRedirect)
         self.build_opener.return_value.open.assert_called_once()
 
+    def key_command(self, endpoint=ENDPOINT, extra=()):
+        args = ["synthesize", "--auth", "key", "--deployment", DEPLOYMENT, "--voice", "alloy",
+                "--text-file", str(self.text_file), "--out", str(self.output), "--approve-synthesis"]
+        if endpoint is not None:
+            args += ["--endpoint", endpoint]
+        return args + list(extra)
+
+    def test_key_auth_sends_environment_key_to_trusted_endpoint_without_azure_cli(self):
+        with mock.patch.dict(foundry.os.environ, {foundry.KEY_ENV: SECRET}):
+            code, out, err = self.invoke(self.key_command())
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("Saved validated WAV", out)
+        self.assertEqual(self.output.read_bytes(), wav_bytes())
+        self.run.assert_not_called()
+        request = self.build_opener.return_value.open.call_args.args[0]
+        self.assertEqual(request.full_url, ENDPOINT + "/openai/deployments/" + DEPLOYMENT
+                         + "/audio/speech?api-version=" + foundry.SPEECH_VERSION)
+        self.assertEqual(request.get_header("Api-key"), SECRET)
+        self.assertIsNone(request.get_header("Authorization"))
+        self.assertEqual(json.loads(request.data)["input"], self.text)
+        self.assertIsInstance(self.build_opener.call_args.args[0], foundry.NoRedirect)
+
+    def test_key_auth_rejects_missing_key_untrusted_endpoint_and_mixed_auth_before_requests(self):
+        cases = [
+            ({}, self.key_command()),
+            ({foundry.KEY_ENV: "too-short"}, self.key_command()),
+            ({foundry.KEY_ENV: SECRET + "\nheader"}, self.key_command()),
+            ({foundry.KEY_ENV: SECRET}, self.key_command(endpoint="https://evil.example")),
+            ({foundry.KEY_ENV: SECRET}, self.key_command(endpoint=None)),
+            ({foundry.KEY_ENV: SECRET}, self.key_command(extra=("--account-id", ACCOUNT))),
+            ({foundry.KEY_ENV: SECRET}, self.key_command(extra=("--api-key-env", "BAD-NAME"))),
+            ({foundry.KEY_ENV: SECRET}, self.command(extra=("--endpoint", ENDPOINT))),
+        ]
+        for index, (env, args) in enumerate(cases):
+            with self.subTest(case=index), mock.patch.dict(foundry.os.environ, env):
+                if not env:
+                    foundry.os.environ.pop(foundry.KEY_ENV, None)
+                code, _, err = self.invoke(args)
+                self.assertEqual(code, 1)
+                self.assertTrue(err)
+                self.assert_no_requests()
+                self.assertFalse(self.output.exists())
+
+    def test_key_auth_http_errors_explain_key_auth_without_leaking(self):
+        for status, hint in ((401, "API key"), (403, "Key authentication")):
+            with self.subTest(status=status), mock.patch.dict(foundry.os.environ, {foundry.KEY_ENV: SECRET}):
+                self.build_opener.return_value.open.side_effect = urllib.error.HTTPError(
+                    ENDPOINT, status, SECRET, {}, io.BytesIO(SECRET.encode())
+                )
+                code, _, err = self.invoke(self.key_command())
+                self.assertEqual(code, 1)
+                self.assertIn(hint, err)
+                self.run.assert_not_called()
+                self.assertFalse(self.output.exists())
+
+    def test_doctor_key_auth_reports_variable_presence_without_value_or_cli_session(self):
+        for present in (True, False):
+            with self.subTest(present=present), mock.patch.dict(foundry.os.environ, {foundry.KEY_ENV: SECRET}):
+                if not present:
+                    foundry.os.environ.pop(foundry.KEY_ENV)
+                code, out, _ = self.invoke(["doctor", "--auth", "key"])
+                report = json.loads(out)
+                self.assertEqual(code, 0 if present else 1)
+                self.assertEqual(report["api_key"]["present"], present)
+                self.assertFalse(report["azure_cli"]["required_for_key_auth"])
+                self.assert_no_requests()
+
     def test_wrong_model_or_unsuccessful_deployment_never_requests_inference_token(self):
         for field, value in (("name", "tts"), ("version", ""), ("state", "Creating")):
             with self.subTest(field=field):

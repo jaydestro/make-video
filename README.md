@@ -27,7 +27,7 @@ For hosted chats, attach source files in the chat. For hosted chats and cloud wo
 
 Run onboarding where videos will be made. The agent checks what's installed and asks where narration should come from: **Local voice model**, a **Remote voice provider** such as billed Microsoft Foundry speech, or **Skip voice setup for now**. It asks before installing missing tools or using paid speech. Choose **Save for this workspace** to reuse preferences or **Use this time only** to leave them unsaved.
 
-**For the Foundry CLI route:** install [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli), run `az login`, and complete Microsoft Entra sign-in in the environment running narration. You need an Azure subscription; the bundled helper also needs Python 3.10+. Onboarding checks access and helps create a speech deployment with approval. [Full requirements](docs/setup.md#requirements-by-route) · [Foundry setup](providers/foundry.md#install-and-sign-in).
+**For Foundry narration:** Microsoft Entra ID is recommended: install [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) and run `az login` in the environment running narration. If your account allows key authentication, you can set `AZURE_OPENAI_API_KEY` there instead; Azure CLI isn't needed for a key. You need an Azure subscription; the bundled helper also needs Python 3.10+. Onboarding checks access and helps create a speech deployment with approval. [Full requirements](docs/setup.md#requirements-by-route) · [Foundry setup](providers/foundry.md#install-and-sign-in).
 
 With narration authorized, the agent makes a five-second “Hello, world!” proof or reports what's missing. Hosted onboarding checks the hosted environment.
 
