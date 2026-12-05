@@ -8,7 +8,7 @@ request inference, and each invocation requires --approve-synthesis.
 """
 
 import argparse
-import http.client
+import base64
 import io
 import json
 import os
@@ -60,7 +60,7 @@ def run_az(arguments, failure):
             [executable, *arguments, "--only-show-errors"],
             capture_output=True, text=True, encoding="utf-8", timeout=90, check=False,
         )
-    except (OSError, UnicodeError, subprocess.SubprocessError):
+    except Exception:
         raise FoundryError(failure) from None
     if result.returncode:
         raise FoundryError(failure)
@@ -134,6 +134,24 @@ def read_api_key(name):
     return key
 
 
+def credential_markers(credential):
+    raw = credential.encode("ascii")
+    quoted = urllib.parse.quote(credential, safe="")
+    quoted_lower = re.sub(r"%[0-9A-F]{2}", lambda match: match.group().lower(), quoted)
+    return {
+        raw,
+        credential.encode("utf-16le"),
+        credential.encode("utf-16be"),
+        raw.hex().encode("ascii"),
+        raw.hex().upper().encode("ascii"),
+        base64.b64encode(raw).rstrip(b"="),
+        base64.urlsafe_b64encode(raw).rstrip(b"="),
+        quoted.encode("ascii"),
+        quoted_lower.encode("ascii"),
+        json.dumps(credential, ensure_ascii=True)[1:-1].encode("ascii"),
+    }
+
+
 def inspect_target(account_id, deployment):
     subscription = subscription_from_id(account_id)
     validate_deployment(deployment)
@@ -147,12 +165,12 @@ def inspect_target(account_id, deployment):
         properties = account.get("properties") or {}
         if not isinstance(properties, dict):
             raise FoundryError("Azure returned invalid account properties.")
-        report["account"] = {
-            "location": account.get("location"),
-            "disableLocalAuth": properties.get("disableLocalAuth"),
-        }
+        local_auth_disabled = properties.get("disableLocalAuth")
+        if local_auth_disabled is not None and not isinstance(local_auth_disabled, bool):
+            raise FoundryError("Azure returned invalid account authentication metadata.")
+        report["account"] = {"disableLocalAuth": local_auth_disabled}
         endpoint = openai_endpoint(properties)
-        report["account"]["endpoint"] = endpoint
+        report["account"]["endpoint_validated"] = True
         target = arm_get(
             account_id + "/deployments/" + deployment, subscription,
             "Setup needed: could not read the intended deployment. Verify it exists "
@@ -163,15 +181,15 @@ def inspect_target(account_id, deployment):
         if not isinstance(properties, dict) or not isinstance(properties.get("model"), dict):
             raise FoundryError("Setup needed: deployment model metadata is unavailable.")
         model = properties["model"]
+        version = model.get("version")
         report["deployment"] = {
-            "name": deployment,
-            "model": model.get("name"),
-            "version": model.get("version"),
-            "state": properties.get("provisioningState"),
+            "model_matches": model.get("name") == "gpt-4o-mini-tts",
+            "version_present": isinstance(version, str) and bool(version.strip()),
+            "ready": properties.get("provisioningState") == "Succeeded",
         }
-        if model.get("name") != "gpt-4o-mini-tts" or not model.get("version"):
+        if not report["deployment"]["model_matches"] or not report["deployment"]["version_present"]:
             raise FoundryError("Setup needed: expected gpt-4o-mini-tts with an ARM-reported model version.")
-        if properties.get("provisioningState") != "Succeeded":
+        if not report["deployment"]["ready"]:
             raise FoundryError("Setup needed: the intended deployment must reach Succeeded before synthesis.")
         report["management_checks_passed"] = True
         report["inference_tested"] = False
@@ -242,6 +260,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def http_failure(status, auth="entra"):
+    if not isinstance(status, int) or not 100 <= status <= 999:
+        return "Speech request returned an invalid HTTP status; no automatic retry was made."
     if auth == "key":
         actions = {
             401: "Verify that the API key belongs to this account and endpoint.",
@@ -304,21 +324,37 @@ def synthesize(args):
             raise FoundryError("Key auth uses --endpoint https://NAME.openai.azure.com instead of --account-id.")
         validate_deployment(args.deployment)
         endpoint = trusted_endpoint(args.endpoint)
-        headers = {"api-key": read_api_key(args.api_key_env)}
+        credential = read_api_key(args.api_key_env)
+        headers = {"api-key": credential}
     else:
         if args.endpoint or not args.account_id:
             raise FoundryError("Microsoft Entra auth uses --account-id; the endpoint is read from Azure.")
         subscription, endpoint = inspect_target(args.account_id, args.deployment)
-        token = run_az(
+        credential = run_az(
             ["account", "get-access-token", "--subscription", subscription,
              "--resource", AUDIENCE, "--query", "accessToken", "-o", "tsv"],
             "Could not obtain an inference token. Run az login and verify access to the target subscription.",
         ).strip()
-        if not re.fullmatch(r"[A-Za-z0-9._~-]+", token):
+        if not re.fullmatch(r"[A-Za-z0-9._~-]+", credential):
             raise FoundryError("Azure CLI returned no usable inference token. Run az login and retry explicitly.")
-        headers = {"Authorization": "Bearer " + token}
+        headers = {"Authorization": "Bearer " + credential}
+    markers = credential_markers(credential)
+    text_bytes = text.encode("utf-8")
+    if any(marker in text_bytes for marker in markers):
+        raise FoundryError("Narration text contains the active credential. Nothing was requested.")
+    arguments = (
+        args.account_id, args.endpoint, args.deployment, args.voice, args.api_version,
+        args.api_key_env, args.text_file, args.out,
+    )
+    if any(marker in str(value).encode("utf-8") for value in arguments if value is not None
+           for marker in markers):
+        raise FoundryError("A command argument contains the active credential. Nothing was requested.")
     url = (endpoint + "/openai/deployments/" + urllib.parse.quote(args.deployment, safe="")
            + "/audio/speech?" + urllib.parse.urlencode({"api-version": args.api_version}))
+    url_bytes, endpoint_bytes = url.encode("ascii"), endpoint.encode("ascii")
+    # Hostnames are canonicalized to lowercase, but URL paths remain case-sensitive.
+    if any(marker in url_bytes or marker.lower() in endpoint_bytes for marker in markers):
+        raise FoundryError("The request URL contains the active credential. Nothing was requested.")
     request = urllib.request.Request(
         url, method="POST",
         headers={**headers, "Content-Type": "application/json"},
@@ -334,27 +370,42 @@ def synthesize(args):
         message = http_failure(error.code, args.auth)
         try:
             error.close()
-        except OSError:
+        except Exception:
             pass
         raise FoundryError(message) from None
-    except (OSError, ValueError, http.client.HTTPException):
+    except FoundryError:
+        raise
+    except Exception:
         raise FoundryError(
             "Speech request failed. Check HTTPS connectivity and account network access. "
             "No automatic retry was made; verify usage before retrying."
         ) from None
+    if not isinstance(data, bytes):
+        raise FoundryError("Speech returned an invalid response; no output saved.")
+    if any(marker in data for marker in markers):
+        raise FoundryError(
+            "Speech WAV contained the active credential; no output saved. Verify usage before retrying."
+        )
     seconds = validate_wav(data)
     created = False
+    saved = False
     try:
         with args.out.open("xb") as output:
             created = True
-            output.write(data)
-    except OSError:
-        if created:
+            if output.write(data) != len(data):
+                raise OSError("Incomplete WAV write")
+        saved = True
+    except Exception:
+        raise FoundryError(
+            "Could not save WAV without overwriting an existing file. "
+            "Check the output path and verify usage before retrying."
+        ) from None
+    finally:
+        if created and not saved:
             try:
                 args.out.unlink()
             except OSError:
                 pass
-        raise FoundryError("Could not save WAV without overwriting an existing file. Check the output path.") from None
     print(f"Saved validated WAV: {args.out} ({seconds:.3f}s).")
 
 
@@ -392,6 +443,10 @@ def main(argv=None):
         return 0
     except FoundryError as error:
         print(f"Error: {error}", file=sys.stderr)
+        return 1
+    except Exception:
+        print("Error: Unexpected helper failure. No automatic retry was made; verify usage before retrying.",
+              file=sys.stderr)
         return 1
 
 

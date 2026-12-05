@@ -72,7 +72,7 @@ python3 .github/skills/make-video/scripts/foundry.py doctor
 python3 .github/skills/make-video/scripts/foundry.py check --account-id "<account-ARM-ID>" --deployment "<deployment-name>"
 ```
 
-For a standalone installation, the agent resolves the actual installed folder; no clone is necessary. `doctor` checks tools and the existing CLI session. `check` reads the selected account/deployment without sending speech. Neither installs software, logs in, creates resources, assigns roles, or proves that inference will succeed.
+For a standalone installation, the agent resolves the actual installed folder; no clone is necessary. `doctor` checks tools and the existing CLI session. `check` reads the selected account/deployment without sending speech. It reports validation flags rather than echoing untrusted endpoint, region or model-version metadata. Azure CLI handles the management credential inside `az rest` without identifying it to the helper, so the helper cannot safely echo arbitrary metadata; retrieve non-secret details through an approved management interface when needed. Neither command installs software, logs in, creates resources, assigns roles, or proves that inference will succeed.
 
 After approval, put the exact authorized text in a UTF-8 file in a fresh private workspace directory and run:
 
@@ -80,7 +80,7 @@ After approval, put the exact authorized text in a UTF-8 file in a fresh private
 py .github\skills\make-video\scripts\foundry.py synthesize --account-id "<account-ARM-ID>" --deployment "<deployment-name>" --voice alloy --text-file ".local\foundry-v1\text.txt" --out ".local\foundry-v1\narration.wav" --approve-synthesis
 ```
 
-On macOS/Linux use `python3` and forward-slash paths. Choose a voice supported by the selected model; `alloy` is an example, not a Speech HD voice. The approval flag records an operator decision for this invocation; it is **not a billing cap**. The helper uses Azure CLI to obtain an Entra token in memory, derives the OpenAI endpoint from ARM, sends one exact-text speech request, validates the WAV, and refuses to overwrite an existing take. It does not retry billed requests automatically. The CLI helper currently targets Azure public cloud and `gpt-4o-mini-tts`; use another explicitly verified route for other clouds or models.
+On macOS/Linux use `python3` and forward-slash paths. Choose a voice supported by the selected model; `alloy` is an example, not a Speech HD voice. The approval flag records an operator decision for this invocation; it is **not a billing cap**. The helper uses Azure CLI to obtain an Entra token in memory, derives the OpenAI endpoint from ARM, sends one exact-text speech request, validates the WAV, and refuses to overwrite an existing take. It refuses to use a request URL, send narration or save WAV data containing the selected inference credential in raw or common encoded forms; this does not detect every encoding or other secrets. It removes partial files from failed writes when possible. A rejected response may still have incurred charges; verify usage before retrying. It does not retry billed requests automatically. The CLI helper currently targets Azure public cloud and `gpt-4o-mini-tts`; use another explicitly verified route for other clouds or models.
 
 With an API key, run `doctor --auth key`, then replace `--account-id` with the key options. `check` needs Entra, so confirm the deployment's model in the portal:
 
