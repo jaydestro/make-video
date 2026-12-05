@@ -309,8 +309,10 @@ class FoundryHelper(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         report = json.loads(out)
         self.assertEqual(report["account"], {
-            "location": "eastus2", "disableLocalAuth": True, "endpoint": ENDPOINT,
+            "location": "eastus2", "disableLocalAuth": True,
+            "endpoint_check_passed": True, "endpoint_public_cloud": True,
         })
+        self.assertNotIn(ENDPOINT, out)
         self.assertEqual(report["deployment"], {
             "name": DEPLOYMENT, "model": "gpt-4o-mini-tts",
             "version": "2025-03-20", "state": "Succeeded",
@@ -339,7 +341,9 @@ class FoundryHelper(unittest.TestCase):
         ]
         code, out, err = self.invoke(self.command("check"))
         self.assertEqual(code, 1)
-        self.assertEqual(json.loads(out)["account"]["endpoint"], ENDPOINT)
+        self.assertTrue(json.loads(out)["account"]["endpoint_check_passed"])
+        self.assertTrue(json.loads(out)["account"]["endpoint_public_cloud"])
+        self.assertNotIn(ENDPOINT, out + err)
         self.assertIn("Setup needed", err)
         self.assertIn("deployment", err)
         self.assertEqual(self.run.call_count, 2)
@@ -411,9 +415,60 @@ class FoundryHelper(unittest.TestCase):
                     self.build_opener.assert_not_called()
 
     def test_management_report_rejects_unexpected_fields_at_output_boundary(self):
-        unexpected = {"account": {"location": "eastus2", "credential": "unrelated-private-data"}}
-        with self.assertRaises(foundry.FoundryError):
-            foundry.report_json(unexpected, foundry.credential_markers(ARM_SECRET))
+        invalid = (
+            {"account": {"location": "eastus2", "credential": "unrelated-private-data"}},
+            {"account": {"endpoint": "https://private.openai.azure.com"}},
+            {"account": {"endpoint_check_passed": "true"}},
+            {"account": {"endpoint_public_cloud": {"unexpected": True}}},
+        )
+        for report in invalid:
+            with self.subTest(report=report), self.assertRaises(foundry.FoundryError):
+                foundry.report_json(report, foundry.credential_markers(ARM_SECRET))
+
+    def test_management_endpoint_casefolded_credential_is_rejected_before_deployment(self):
+        credential = "SyntheticMiXedCaseKey123"
+        metadata = account()
+        metadata["properties"]["endpoints"]["OpenAI Language Model Instance API"] = (
+            f"https://{credential.lower()}.openai.azure.com"
+        )
+        for command in ("check", "synthesize"):
+            with self.subTest(command=command):
+                self.configure_management(metadata, management=credential)
+                self.build_opener.reset_mock()
+                code, out, err = self.invoke(self.command(command))
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn("credential", err.lower())
+                self.assertNotIn(credential.lower(), err.lower())
+                self.assertEqual(self.arm_request.call_count, 1)
+                self.assertEqual(self.run.call_count, 2)
+                self.assertFalse(self.output.exists())
+                self.build_opener.assert_not_called()
+
+    def test_endpoint_is_private_in_reports_but_used_for_synthesis(self):
+        label = "synthetic-unrelated-private-endpoint-987654"
+        endpoint = f"https://{label}.openai.azure.com"
+        metadata = account()
+        metadata["properties"]["endpoints"]["OpenAI Language Model Instance API"] = endpoint + "/"
+        for command in ("check", "synthesize"):
+            with self.subTest(command=command):
+                self.configure_management(metadata)
+                self.build_opener.reset_mock()
+                code, out, err = self.invoke(self.command(command))
+                self.assertEqual((code, err), (0, ""))
+                self.assertNotIn(label, out + err)
+                report, _ = json.JSONDecoder().raw_decode(out)
+                self.assertTrue(report["account"]["endpoint_check_passed"])
+                self.assertTrue(report["account"]["endpoint_public_cloud"])
+                self.assertNotIn("endpoint", report["account"])
+                if command == "synthesize":
+                    request = self.build_opener.return_value.open.call_args.args[0]
+                    self.assertTrue(request.full_url.startswith(endpoint + "/openai/deployments/"))
+                    self.assertEqual(request.get_header("Authorization"), "Bearer " + SECRET)
+                    self.assertNotIn(label.encode(), self.output.read_bytes())
+                    self.assertEqual(self.output.read_bytes(), wav_bytes())
+                    self.output.unlink()
+                else:
+                    self.build_opener.assert_not_called()
 
     def test_check_rejects_benign_shaped_values_matching_the_management_credential(self):
         metadata, target = account(), deployment()
@@ -550,7 +605,9 @@ class FoundryHelper(unittest.TestCase):
                 self.arm_request.side_effect = [arm_json(account()), result]
                 code, out, _ = self.invoke(self.command("check"))
                 self.assertEqual(code, 1)
-                self.assertEqual(json.loads(out)["account"]["endpoint"], ENDPOINT)
+                self.assertTrue(json.loads(out)["account"]["endpoint_check_passed"])
+                self.assertTrue(json.loads(out)["account"]["endpoint_public_cloud"])
+                self.assertNotIn(ENDPOINT, out)
                 self.assertFalse(self.output.exists())
                 self.build_opener.assert_not_called()
 
@@ -612,7 +669,8 @@ class FoundryHelper(unittest.TestCase):
                 self.build_opener.reset_mock()
                 code, out, err = self.invoke(self.command())
                 self.assertEqual(code, 1)
-                self.assertIn("credential", err.lower())
+                self.assertEqual(out, "")
+                self.assertIn("management metadata reflected an active credential", err.lower())
                 self.assertNotIn(credential, out + err + repr(self.run.call_args_list))
                 self.assertNotIn(label.lower(), (out + err).lower())
                 self.assertFalse(self.output.exists())
@@ -627,6 +685,15 @@ class FoundryHelper(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("request url", err.lower())
         self.assertNotIn(credential.lower(), (out + err).lower())
+        self.assertFalse(self.output.exists())
+        self.assert_no_requests()
+
+        self.text_file.write_text(credential, encoding="utf-8")
+        with mock.patch.dict(foundry.os.environ, {foundry.KEY_ENV: credential}):
+            code, out, err = self.invoke(self.key_command(endpoint=endpoint))
+        self.assertEqual(code, 1)
+        self.assertIn("narration text", err.lower())
+        self.assertNotIn(credential, out + err)
         self.assertFalse(self.output.exists())
         self.assert_no_requests()
 
@@ -892,6 +959,10 @@ class FoundryHelper(unittest.TestCase):
         code, out, err = self.invoke(self.command(extra=("--api-version", "2025-04-01-preview")))
         self.assertEqual((code, err), (0, ""))
         self.assertIn("Saved validated WAV", out)
+        report, _ = json.JSONDecoder().raw_decode(out)
+        self.assertTrue(report["account"]["endpoint_check_passed"])
+        self.assertTrue(report["account"]["endpoint_public_cloud"])
+        self.assertNotIn(ENDPOINT, out)
         self.assertEqual(self.output.read_bytes(), wav_bytes())
         self.assertEqual(self.run.call_count, 3)
         token_args = self.run.call_args.args[0]
@@ -1169,16 +1240,49 @@ class FoundryHelper(unittest.TestCase):
                 report = json.loads(out)
                 self.assertEqual(code, 0 if present else 1)
                 self.assertEqual(report["api_key"]["present"], present)
-                self.assertEqual(report["api_key"]["environment_variable"], foundry.KEY_ENV)
+                self.assertEqual(report["api_key"]["selection"], "default")
+                self.assertNotIn("environment_variable", report["api_key"])
+                self.assertNotIn(foundry.KEY_ENV, out)
+                self.assertEqual(report["local_prerequisites_ready"], present)
+                if not present:
+                    self.assertIn("selected", report["api_key"]["action"])
                 self.assertFalse(report["azure_cli"]["required_for_key_auth"])
                 self.assert_no_requests()
 
-    def test_doctor_reports_the_selected_benign_environment_variable_name(self):
+    def test_doctor_reports_custom_selection_without_the_variable_name(self):
         variable = "CUSTOM_TTS_KEY"
         with mock.patch.dict(foundry.os.environ, {variable: SECRET}):
             code, out, err = self.invoke(["doctor", "--auth", "key", "--api-key-env", variable])
         self.assertEqual((code, err), (0, ""))
-        self.assertEqual(json.loads(out)["api_key"]["environment_variable"], variable)
+        report = json.loads(out)
+        self.assertEqual(report["api_key"]["selection"], "custom")
+        self.assertTrue(report["api_key"]["present"])
+        self.assertTrue(report["local_prerequisites_ready"])
+        self.assertNotIn(variable, out + err)
+        self.assert_no_requests()
+
+    def test_doctor_does_not_inspect_or_echo_an_unrelated_secret_as_the_custom_name(self):
+        variable = "SYNTHETIC_UNRELATED_SECRET_1029"
+        selected = "synthetic-different-selected-key-837465"
+        values = {variable: selected, "UNRELATED_SECRET": variable}
+        environment = mock.MagicMock()
+        environment.get.side_effect = values.get
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.object(foundry.os, "environ", environment), \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = foundry.doctor(auth="key", key_env=variable)
+        out, err = stdout.getvalue(), stderr.getvalue()
+        self.assertEqual((code, err), (0, ""))
+        self.assertNotIn(variable, out + err)
+        self.assertNotIn(selected, out + err)
+        report = json.loads(out)
+        self.assertEqual(report["api_key"]["selection"], "custom")
+        self.assertTrue(report["api_key"]["present"])
+        self.assertTrue(report["local_prerequisites_ready"])
+        environment.get.assert_called_once_with(variable, "")
+        environment.values.assert_not_called()
+        environment.items.assert_not_called()
+        environment.__iter__.assert_not_called()
         self.assert_no_requests()
 
     def test_doctor_does_not_echo_an_unset_custom_variable_name(self):
@@ -1190,12 +1294,12 @@ class FoundryHelper(unittest.TestCase):
         self.assertNotIn(synthetic, out + err)
         report = json.loads(out)
         self.assertFalse(report["api_key"]["present"])
-        self.assertIsNone(report["api_key"]["environment_variable"])
-        self.assertTrue(report["api_key"]["name_withheld"])
+        self.assertEqual(report["api_key"]["selection"], "custom")
+        self.assertFalse(report["local_prerequisites_ready"])
         self.assertIn("selected", report["api_key"]["action"])
         self.assert_no_requests()
 
-    def test_doctor_withholds_environment_name_when_it_contains_the_key(self):
+    def test_doctor_does_not_echo_environment_name_or_selected_key(self):
         credential = "SYNTHETIC_KEY_VALUE_12345"
         encoded = base64.b64encode(credential.encode()).decode().rstrip("=")
         for name in (credential, "PREFIX_" + credential + "_SUFFIX", "PREFIX_" + encoded):
@@ -1204,14 +1308,15 @@ class FoundryHelper(unittest.TestCase):
                 self.assertEqual((code, err), (0, ""))
                 report = json.loads(out)
                 self.assertTrue(report["api_key"]["present"])
-                self.assertTrue(report["api_key"]["name_withheld"])
-                self.assertIsNone(report["api_key"]["environment_variable"])
+                self.assertEqual(report["api_key"]["selection"], "custom")
+                self.assertTrue(report["local_prerequisites_ready"])
+                self.assertNotIn(name, out + err)
                 self.assertNotIn(credential, out + err)
                 self.assertNotIn(encoded, out + err)
                 self.assert_no_requests()
 
     def test_doctor_does_not_echo_key_matching_other_report_metadata(self):
-        credential = "environment_variable"
+        credential = "local_prerequisites_ready"
         with mock.patch.dict(foundry.os.environ, {foundry.KEY_ENV: credential}):
             code, out, err = self.invoke(["doctor", "--auth", "key"])
         self.assertEqual(code, 1)
@@ -1257,9 +1362,12 @@ class FoundryHelper(unittest.TestCase):
                 metadata["properties"]["endpoints"]["OpenAI Language Model Instance API"] = endpoint
                 metadata["properties"]["customSubDomainName"] = "test-account"
                 self.configure_management(metadata)
-                code, _, err = self.invoke(self.command())
+                code, out, err = self.invoke(self.command())
                 self.assertEqual(code, 1)
                 self.assertIn("untrusted", err)
+                self.assertNotIn(endpoint, out + err)
+                self.assertNotIn("endpoint_check_passed", json.loads(out)["account"])
+                self.assertNotIn("endpoint_public_cloud", json.loads(out)["account"])
                 self.assertEqual(self.run.call_count, 2)
                 self.assertEqual(self.arm_request.call_count, 1)
                 self.build_opener.assert_not_called()
@@ -1271,7 +1379,9 @@ class FoundryHelper(unittest.TestCase):
         self.configure_management(metadata)
         code, out, _ = self.invoke(self.command("check"))
         self.assertEqual(code, 0)
-        self.assertEqual(json.loads(out)["account"]["endpoint"], ENDPOINT)
+        self.assertTrue(json.loads(out)["account"]["endpoint_check_passed"])
+        self.assertTrue(json.loads(out)["account"]["endpoint_public_cloud"])
+        self.assertNotIn(ENDPOINT, out)
         self.assertEqual(foundry.openai_endpoint(metadata["properties"]), ENDPOINT)
         self.build_opener.assert_not_called()
 

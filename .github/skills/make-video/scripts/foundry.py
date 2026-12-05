@@ -496,7 +496,8 @@ def guarded_print(message, markers, stream, fallback):
 def report_json(report, markers):
     shapes = {
         "account": {
-            "location": (str, type(None)), "disableLocalAuth": (bool, type(None)), "endpoint": (str,),
+            "location": (str, type(None)), "disableLocalAuth": (bool, type(None)),
+            "endpoint_check_passed": (bool,), "endpoint_public_cloud": (bool,),
         },
         "deployment": {
             "name": (str,), "model": (str, type(None)), "version": (str, type(None)), "state": (str, type(None)),
@@ -514,10 +515,7 @@ def report_json(report, markers):
         if field in report and not isinstance(report[field], bool):
             raise FoundryError("Azure returned invalid management metadata; no invalid metadata was printed.")
     output = json.dumps(report, indent=2)
-    endpoint = report.get("account", {}).get("endpoint", "")
-    endpoint_bytes = endpoint.encode("ascii") if isinstance(endpoint, str) else b""
-    if (contains_credential(output.encode("utf-8"), markers)
-            or any(marker.lower() in endpoint_bytes for marker in markers)):
+    if contains_credential(output.encode("utf-8"), markers):
         raise FoundryError("Azure management metadata reflected an active credential; no metadata was printed.")
     return output
 
@@ -549,7 +547,11 @@ def inspect_target(account_id, deployment, defer_on_success=False, known_markers
             raise FoundryError("Azure returned invalid account authentication metadata.")
         report["account"] = {"location": account.get("location"), "disableLocalAuth": local_auth_disabled}
         endpoint = openai_endpoint(properties)
-        report["account"]["endpoint"] = endpoint
+        endpoint_bytes = endpoint.encode("ascii")
+        if any(marker.lower() in endpoint_bytes for marker in markers):
+            report.clear()
+            raise FoundryError("Azure management metadata reflected an active credential; no metadata was printed.")
+        report["account"].update({"endpoint_check_passed": True, "endpoint_public_cloud": True})
         report_json(report, markers)
         target = arm_get(
             account_id + "/deployments/" + deployment, credential,
@@ -599,16 +601,12 @@ def doctor(render_tools=False, auth="entra", key_env=KEY_ENV, known_markers=None
         if present:
             remember_credential(markers, key_value)
             remember_credential(known_markers, key_value)
-        name_withheld = ((not present and key_env != KEY_ENV)
-                         or contains_credential(key_env.encode("utf-8"), markers))
-        report["api_key"] = {"environment_variable": None if name_withheld else key_env, "present": present,
+        report["api_key"] = {"selection": "default" if key_env == KEY_ENV else "custom", "present": present,
                              "note": "Presence only; the value is never printed or validated against Azure."}
-        if name_withheld:
-            report["api_key"]["name_withheld"] = True
         if not present:
-            hint = KEY_ENV if key_env == KEY_ENV else "the selected API-key environment variable"
-            report["api_key"]["action"] = (f"Set {hint} privately in this environment, or refer "
-                                           "the blocker to the operator. Never paste keys into chat.")
+            report["api_key"]["action"] = ("Set the selected API-key environment variable privately in this "
+                                           "environment, or refer the blocker to the operator. "
+                                           "Never paste keys into chat.")
         cli["required_for_key_auth"] = False
         auth_ready = present
     else:
@@ -783,6 +781,11 @@ def synthesize(args, known_markers=None):
             if management_credential:
                 markers.update(credential_markers(management_credential))
             if report:
+                endpoint_bytes = endpoint.encode("ascii")
+                if any(marker.lower() in endpoint_bytes for marker in markers):
+                    raise FoundryError(
+                        "Azure management metadata reflected an active credential; no metadata was printed."
+                    )
                 print(report_json(report, markers))
             if contains_credential(text.encode("utf-8"), markers):
                 raise FoundryError("Narration text contains the active credential. Nothing was requested.")

@@ -9,7 +9,7 @@ Version numbers below refer to published Claude Code plugin releases unless mark
 - Made argument-parser failures generic, and added a stdin-only curl fallback for management checks when HTTPS or SOCKS proxy dependencies are unavailable.
 - Blocked credential-bearing executable lookup from the current directory; Windows requires absolute PATH entries, while POSIX retains explicitly configured non-current directories.
 - Restored safe POSIX default executable lookup when PATH is unset; an explicitly empty PATH still disables it.
-- Withheld unset custom key-variable names in `doctor` and used generic custom-key failure messages.
+- Removed raw account endpoints and key-variable names from diagnostic JSON; reports use endpoint-validation/public-cloud status and default/custom key selection instead. Custom-key failures use generic guidance.
 - Documented read-only preflight proxy dependencies and TLS differences. Entra remains the default; API-key authentication remains opt-in.
 
 ## 1.2.7
