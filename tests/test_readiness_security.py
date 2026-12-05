@@ -109,6 +109,10 @@ class ReadinessSecurity(unittest.TestCase):
                 self.assertIn("cannot both enforce all network restrictions", intake)
                 self.assertIn("construct and structurally validate this envelope", intake)
                 self.assertIn("consume only `envelope.evidence`", intake)
+                self.assertIn("validated by the fetcher's `validate_evidence_envelope()` before it is returned", intake)
+                self.assertIn("a permitted host fallback performs the equivalent deterministic construction and validation", intake)
+                self.assertIn("without requiring Python", intake)
+                self.assertIn("host without Python may use an equivalent fallback", skill)
                 helper = Path(archive.extract("make-video/scripts/foundry.py", root))
 
             (root / "sitecustomize.py").write_text(
