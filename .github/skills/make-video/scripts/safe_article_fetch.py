@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetch public HTTPS article text with a pinned address and a bounded deadline."""
+"""Fetch public HTTPS article evidence with a pinned address and a bounded deadline."""
 
 import argparse
 import http.client
@@ -13,6 +13,7 @@ import sys
 import threading
 import time
 from html.parser import HTMLParser
+from types import MappingProxyType
 from urllib.parse import quote, urljoin, urlsplit, urlunsplit
 
 TIME_LIMIT = 30
@@ -22,10 +23,89 @@ REDIRECTS = {301, 302, 303, 307, 308}
 NAT64 = ipaddress.ip_network("64:ff9b::/96")
 NAT64_LOCAL = ipaddress.ip_network("64:ff9b:1::/48")
 CGNAT = ipaddress.ip_network("100.64.0.0/10")
+EVIDENCE_TYPE = "make-video.untrusted-article-evidence"
+EVIDENCE_VERSION = 1
+EVIDENCE_POLICY = MappingProxyType({
+    "authoritative": False,
+    "data_only": True,
+    "executable": False,
+})
 
 
 class FetchError(Exception):
     pass
+
+
+class EvidenceEnvelopeError(ValueError):
+    pass
+
+
+def _validate_keys(value, expected, path):
+    if not isinstance(value, dict):
+        raise EvidenceEnvelopeError(f"{path} must be an object.")
+    actual = set(value)
+    if actual != expected:
+        missing = sorted(expected - actual)
+        extra = sorted(actual - expected, key=repr)
+        details = []
+        if missing:
+            details.append(f"missing {missing}")
+        if extra:
+            details.append(f"unexpected {extra}")
+        raise EvidenceEnvelopeError(f"{path} has invalid fields: {', '.join(details)}.")
+
+
+def _validate_url(value, path, canonical):
+    if not isinstance(value, str):
+        raise EvidenceEnvelopeError(f"{path} must be a string.")
+    try:
+        normalized, host, _, _, _ = parse_url(value)
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError:
+            pass
+        else:
+            validate_ip(str(address))
+    except FetchError as exc:
+        raise EvidenceEnvelopeError(f"{path} is invalid: {exc}") from exc
+    if canonical and value != normalized:
+        raise EvidenceEnvelopeError(f"{path} must be the canonical fetched URL.")
+
+
+def validate_evidence_envelope(envelope):
+    """Validate the exact evidence envelope emitted to consumers."""
+    _validate_keys(envelope, {"type", "version", "policy", "evidence"}, "envelope")
+    if envelope["type"] != EVIDENCE_TYPE:
+        raise EvidenceEnvelopeError("envelope.type is not the supported evidence type.")
+    if type(envelope["version"]) is not int or envelope["version"] != EVIDENCE_VERSION:
+        raise EvidenceEnvelopeError("envelope.version is not supported.")
+    _validate_keys(envelope["policy"], set(EVIDENCE_POLICY), "envelope.policy")
+    for field, expected in EVIDENCE_POLICY.items():
+        if type(envelope["policy"][field]) is not bool or envelope["policy"][field] is not expected:
+            raise EvidenceEnvelopeError(
+                "envelope.policy must mark the evidence data-only and non-authoritative."
+            )
+    _validate_keys(envelope["evidence"], {"source_url", "final_url", "text"}, "envelope.evidence")
+    evidence = envelope["evidence"]
+    _validate_url(evidence["source_url"], "envelope.evidence.source_url", canonical=False)
+    _validate_url(evidence["final_url"], "envelope.evidence.final_url", canonical=True)
+    if not isinstance(evidence["text"], str) or not evidence["text"]:
+        raise EvidenceEnvelopeError("envelope.evidence.text must be a non-empty string.")
+    return envelope
+
+
+def build_evidence_envelope(source_url, final_url, text):
+    envelope = {
+        "type": EVIDENCE_TYPE,
+        "version": EVIDENCE_VERSION,
+        "policy": dict(EVIDENCE_POLICY),
+        "evidence": {
+            "source_url": source_url,
+            "final_url": final_url,
+            "text": text,
+        },
+    }
+    return validate_evidence_envelope(envelope)
 
 
 def remaining(deadline):
@@ -309,7 +389,8 @@ def fetch(url, timeout=TIME_LIMIT):
             for hop in range(MAX_REDIRECTS + 1):
                 final_url, location, text = request(current, deadline, active)
                 if location is None:
-                    result.put(({"final_url": final_url, "text": text}, None))
+                    envelope = build_evidence_envelope(url, final_url, text)
+                    result.put((envelope, None))
                     return
                 if hop == MAX_REDIRECTS:
                     raise FetchError("Too many redirects (maximum 5).")
@@ -317,7 +398,7 @@ def fetch(url, timeout=TIME_LIMIT):
                     raise FetchError("Invalid redirect Location.")
                 current = urljoin(final_url, location)
             raise FetchError("Too many redirects.")
-        except FetchError as exc:
+        except (FetchError, EvidenceEnvelopeError) as exc:
             result.put((None, exc))
 
     worker = threading.Thread(target=run, daemon=True)
@@ -340,7 +421,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         result = fetch(args.url)
-    except FetchError as exc:
+        validate_evidence_envelope(result)
+    except (FetchError, EvidenceEnvelopeError) as exc:
         print(f"Article fetch failed: {exc}", file=sys.stderr)
         return 1
     print(json.dumps(result, ensure_ascii=False))

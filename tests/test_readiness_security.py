@@ -99,6 +99,9 @@ class ReadinessSecurity(unittest.TestCase):
                 self.assertIn("video agent does not execute resource creation", voice)
                 self.assertIn("no worker executes privileged setup", skill)
                 self.assertIn("YOLO delegates creative choices, not setup or spending permission", intake)
+                self.assertIn("use only the `evidence` field", intake)
+                self.assertIn("not a universal model prompt-injection sandbox", intake)
+                self.assertIn("preserve inline user directions and the separate CTA", intake)
                 helper = Path(archive.extract("make-video/scripts/foundry.py", root))
 
             (root / "sitecustomize.py").write_text(
