@@ -10,6 +10,8 @@ For an existing Skills CLI installation, use `npx skills update make-video`. As 
 
 Use only what your selected route needs. Onboarding discovery is read-only. Missing tools, downloads, authentication or resources are handed to an authorized operator as a separate task, not performed by the video agent. Permission for billable narration is separate from setup.
 
+If FFmpeg is required but missing on the chosen machine, the agent asks you or your runner administrator to install an approved build, including `ffprobe` and the required codecs, then tells you what to recheck. A verified native encoder is an alternative; neither is assumed from a different machine's setup.
+
 | Route or operation | Requirements |
 | --- | --- |
 | Load and use the skill | An agent that can read the entire skill folder, including `references/` and `scripts/`. No Azure or GitHub account is required by the skill itself. Your chosen agent may have its own sign-in requirements. |
@@ -19,34 +21,52 @@ Use only what your selected route needs. Onboarding discovery is read-only. Miss
 | Local Kokoro narration | Compatible 64-bit Python, `kokoro-onnx`, ONNX Runtime CPU support, the model and matching shared voice bank. The documented recipe uses Python 3.13 in a private environment. Initial downloads need network access and consent; no Azure account, CLI login, or GPU is required. |
 | Foundry through the bundled helper | Python 3.10+, an accessible Azure subscription/account and compatible TTS deployment, plus either Azure CLI with `az login` using the intended Microsoft Entra identity and account-scoped inference permission (the default), or, if you specify key authentication and the account allows it, an API key in an environment variable. No Python packages, local voice weights, GitHub CLI, Bicep, or `azd` are needed. See [install and sign in](../providers/foundry.md#install-and-sign-in). |
 | Foundry through another authenticated host tool | A working Azure connection (Entra recommended) and a tool that can export the exact speech take. An authenticated Azure MCP connection may provide read-only checks; it does not authorize provisioning. Verify speech export separately. The CLI helper still requires Azure CLI for Entra even if MCP is signed in. |
+| Azure Speech (MAI-Voice or Dragon HD) | An existing supported Speech resource/endpoint in the intended subscription and region, correct Entra identity and inference access, and a compatible Speech SDK or authorized connector. Confirm the exact model and voice on that API. See the [Azure Speech route](../.github/skills/make-video/references/voice.md#azure-speech-mai-voice-and-dragon-hd). |
 
 Azure CLI, Bicep, and `azd` are different tools. This workflow uses `az` for the local Azure route; it does not require infrastructure templates or an agent-hosting project. Python is required by the bundled helpers, not by the skill's instructions on every host.
 
 Hosted workers cannot borrow your laptop's `az login` session. Use an explicitly configured workload/managed identity or a supported authenticated tool, or have the operator complete the host's supported sign-in flow. Do not copy tokens or CLI credential caches into a repository, upload them in chat, or assume a GitHub login grants Azure access.
 
+For a GitHub Actions-backed Copilot worker, Microsoft documents [GitHub OIDC federation to a dedicated Entra managed identity](https://learn.microsoft.com/en-us/azure/developer/azure-developer-cli/extensions/copilot-coding-agent-extension). An operator configures the trust and the default-branch Copilot setup workflow. The documented Reader grant is for discovery, not speech generation; grant only the selected service's inference permissions on the intended resource. Verify identity, target, and network access from the actual worker before authorizing a greeting. A successful sign-in or standalone Actions run is not proof that the Copilot worker can export audio.
+
 ## What onboarding checks
 
-`/make-video onboarding` inspects the workspace that will render the video. Choose a local voice, a remote provider, or skip speech setup. A first guided video offers onboarding when a reusable choice is needed; **Just this video** leaves no saved preference. URL-only YOLO doesn't interrupt for onboarding.
+`/make-video onboarding` inspects the workspace that will render the video. All first-time production requests, including bare-URL YOLO and natural-language requests, pause for the same choices. Choose local or remote narration, or supply a permitted recording. **Use this time only** leaves no saved preferences; skipping setup blocks production. A defaults-only edit is not onboarding.
 
 In a hosted chat or on a cloud worker, onboarding checks that session, not your personal computer. Attach assets in chat or include them in the task repository, and request a download rather than a worker-local path. For operating systems, render results, and what was not verified, see [environment test details](testing.md).
+
+### Run on a GitHub Copilot cloud worker
+
+Select **GitHub Copilot cloud worker** during onboarding or when the interview asks where to run. You need eligible Copilot access and a repository with the cloud agent enabled and the full skill installed. For YOLO you can say **"Use a GitHub Copilot cloud worker to turn `<public HTTPS URL>` into a portrait video with local Kokoro narration."** Confirm the target repository/branch and what content can be shared. If your session cannot dispatch the task, copy the agreed brief into a GitHub issue and assign it to Copilot. A worker can run local inference; "local" means on that worker, not on your computer.
+
+Use your requested authoring model or the verified organization default in the [GitHub cloud model picker](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/changing-the-ai-model). If neither is set, choose an available general-purpose model with image input rather than a coding specialist. When a picker isn't available, GitHub uses Auto; it cannot guarantee a named model. This model directs the video, not the narration. Assume a fresh worker has no local speech model: confirm the approved narration default or choose an available remote model and voice for this run. Have the repository operator stage the agreed design skill (for example, Impeccable for critique or Frontend Design for HTML scenes) as a reviewed, revision-pinned copy before the worker starts. Use the repository's supported skills installation or approved setup steps. Verify the worker can load it; a link in the brief doesn't install it. Agree where the worker can publish the output and make sure the task reports a verified download link you can access.
+
+If the worker is not ready, give its owner these steps in order, omitting any already satisfied:
+
+1. Verify the runner's writable workspace and encoder. The standard route needs FFmpeg/ffprobe with libass, H.264/AAC and a font that covers the captions. A verified native encoder is also valid.
+2. For **local Kokoro**, stage 64-bit Python 3.13, the hash-locked runtime, and the two checksum-verified model/voice-bank files using the [local setup recipe](../examples/voices/README.md) in an approved runner image or [Copilot setup workflow](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/customize-the-agent-environment). Don't install Azure CLI, the Speech SDK, or other remote voice tools for this route. For **remote Foundry**, configure the worker's own authorized Entra identity or connector and verify the exact supported speech resource; never copy laptop credentials to the worker.
+3. Re-run the same job after setup. Confirm the authorized greeting renders to a decodable MP4 with timed captions before the full take. Request downloadable video and caption artifacts; do not publish private inputs or outputs to a public repository.
 
 | Narration route | Setup and verification |
 | --- | --- |
 | Local Kokoro | Requires a compatible runtime, model, and shared voice bank. The agent reports missing components and hands any approved setup to the operator. The five-second proof tests synthesis and encoding. See the [local setup and model checksums](../examples/voices/README.md). |
-| Microsoft Foundry | Checks the cached Entra context through Azure CLI, or the API-key variable if you specified key authentication. The helper can read the selected account and deployment, but does not prove quota, network reachability or inference permission. Provisioning and billed synthesis need separate permission. See the [Foundry setup guide](../providers/foundry.md). |
+| Azure OpenAI speech | Verifies the intended Entra context or explicit key-auth configuration, and checks the selected account and deployment. Read-only discovery is not proof of inference. See the [Foundry setup guide](../providers/foundry.md). |
+| Azure Speech | Checks Speech SDK/connector, existing endpoint, role, resource region and exact model/voice. A playground or an OpenAI deployment listing does not prove programmatic speech export. |
 | Existing recording or host speech | Supply a permitted audio file or use a tool that exports speech. Chat read-aloud alone isn't renderable audio. |
 
 `/make-video voices` browses the selected provider. Use `voices more` for its wider catalog or `voices Heart` for a named voice. The [voice guide](../.github/skills/make-video/references/voice.md) includes six Azure Speech Dragon HD examples; those IDs aren't interchangeable with `gpt-4o-mini-tts` voices. A preview is not proof of installation or availability.
 
-English is the tested default. Requesting multiple video languages means separate narrated versions with matching captions; translated subtitles alone don't need another speech model. For other spoken languages, verify a sample on the chosen route before production. See the [language check and optional design skills](../.github/skills/make-video/references/readiness.md).
+English is the tested default. Requesting multiple video languages means separate narrated versions with matching captions; translated subtitles alone don't need another speech model. For other spoken languages, verify a sample on the chosen route before production. See the [language check and design skills](../.github/skills/make-video/references/readiness.md).
 
 ## Foundry onboarding from an Azure account
 
 Say **"Use Make Video onboarding with Microsoft Foundry. Tell me what setup is needed."** An Azure account alone is not a ready narration service.
 
+With Entra, confirm the intended identity, tenant, subscription and resource before the agent lists models or sends content. It must not reuse another user's cached account or project defaults on a shared machine. A cloud runner needs its own approved identity or connector at the right scope. If you explicitly choose API-key authentication for Azure OpenAI speech, confirm the exact trusted endpoint, deployment, model and credential environment variable instead; that route does not require an Entra session and is never an automatic fallback. See [Foundry visuals](../.github/skills/make-video/references/readiness.md#choose-foundry-for-visual-assets) if you also want to generate shots remotely. A selectable image or video model does not replace a verified final assembler, encoder or artifact host.
+
 For provider setup alone, use **`/make-video foundry`** or **"Set up Foundry for narration."** The video agent presents the separate operator handoff and returns to the checkpoint after setup; onboarding adds workspace readiness and a separately authorized proof.
 
-The agent checks existing accessible targets and asks one unanswered question at a time: tenant/subscription, account, calling identity and spend limit. If setup is missing, it presents the exact scope, resources or roles, tags and expected cost for the operator. Consent to setup, the sample text and a full take remain separate. It discovers available endpoints and IDs after operator sign-in rather than asking you to know deployment syntax.
+The agent checks existing accessible targets and asks one unanswered question at a time: tenant/subscription, account, calling identity and spend limit. It confirms the intended subscription rather than assuming your CLI default. Use the Azure Speech path for MAI-Voice and Dragon HD; the next two paragraphs describe the Azure OpenAI deployment path only. If setup is missing, the agent presents the exact scope, resources or roles, tags and expected cost for the operator. Consent to setup, the sample text and a full take remain separate.
 
 Regardless of the caller's privileges, onboarding does not create resources or assign roles; the authorized operator receives the precise requested change. Creating a deployment and using it are separate permissions: the caller needs `Cognitive Services OpenAI User` at the account, while provisioning needs resource-management permission. Signing into Azure or GitHub does not grant these roles.
 

@@ -85,6 +85,10 @@ Include a short **Rebuild this version** section with the actual working directo
 
 Freeze the reviewed brief on plan approval, before rendering; later edits to the working brief or handoff never rewrite it. A revised guided cut gets its own brief under the new version. At delivery verify its links against the snapshot, link it from the editable handoff and give the user both paths (downloadable artifacts on hosted agents). Repeat the interview's short edit/save/**I updated the handoff** instructions beside the handoff link, not just inside the file.
 
+### Deliver from a cloud worker
+
+Return a clickable download link in the task or PR for the exact finished bundle, not a worker path or only a PR link. Use the host's downloadable artifact or an approved GitHub Actions artifact; mention sign-in/permissions and expiry when applicable. Use a branch or release attachment only when the user approved that repository's visibility and publishing the outputs there. Include the MP4s, SRT/WebVTT, thumbnails, QA and handoff; exclude secrets, runtime dependencies and private inputs not approved for that destination. Retrieve the uploaded file through its authorized link and verify the expected media and sidecars or hash before reporting delivery. If the host cannot publish or verify the download, report **Delivery blocked** and give a concrete operator step. A locally decoded MP4 on an ephemeral worker is not a handoff.
+
 Every **completed delivery**, including YOLO and revisions, also needs one UTF-8 `HANDOFF.md` covering its variants. Write `completed/vN/HANDOFF.md` for the new layout, separate from locked sources (retain the recorded layout for legacy projects). Start with **"Edit this file, save it, then tell your agent: I updated the handoff."** Populate it from the *verified cut*, not an empty template or the initial proposal:
 
 - **Changes for the next cut:** Leave space for plain-language requests. Explain that the user can also edit a setting, a script line or a scene below; no JSON, commands or timecodes are required.
