@@ -1,6 +1,6 @@
 {
   "name": "video",
-  "version": "1.2.5",
+  "version": "1.2.6",
   "description": "Create narrated videos from a public URL or a guided interview.",
   "author": { "name": "make-video contributors" },
   "repository": "https://github.com/jaydestro/make-video",

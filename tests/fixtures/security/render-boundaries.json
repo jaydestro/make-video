@@ -1,0 +1,13 @@
+{
+  "texts": [
+    {"input": "Hello, 世界 — مرحبا", "expected": "Hello, 世界 — مرحبا"},
+    {"input": "a; $(touch SENTINEL) | `cmd` & %PATH% ! ^", "expected": "a; $(touch SENTINEL) | `cmd` & %PATH% ! ^"},
+    {"input": "{\\pos(0,0)\\p1}draw{\\p0}", "expected": "\\{\\\u2060pos(0,0)\\\u2060p1\\}draw\\{\\\u2060p0\\}"},
+    {"input": "Line one\r\nLine two\n{\\b1}Hi\rLast", "expected": "Line one\\NLine two\\N\\{\\\u2060b1\\}Hi\\NLast"},
+    {"input": "C:\\Users\\A B\\-file:'\",[x].mp4", "expected": "C:\\\u2060Users\\\u2060A B\\\u2060-file:'\",[x].mp4"},
+    {"input": "\\N\\n\\h\\{\\}", "expected": "\\\u2060N\\\u2060n\\\u2060h\\\u2060\\{\\\u2060\\}"}
+  ],
+  "safe_ass_filenames": ["scenes.ass", "scene_1.ass", "caption-2.ass"],
+  "unsafe_ass_filenames": ["", "../scenes.ass", "C:\\Users\\A B\\scenes.ass", "-scenes.ass", "scenes.ass:fontsdir=x", "scenes.ass,scale=1:1", "a[b].ass", "a'b.ass", "a\"b.ass", "a\nb.ass", "https://example.com/a.ass", "file.ass;touch SENTINEL", "a..ass", "a.srt"],
+  "source_paths": ["C:\\Users\\A B\\-file:'\",[x].mp4", "-input; touch SENTINEL.mp4", "movie $(touch SENTINEL).mp4", "فيلم 世界.mp4"]
+}

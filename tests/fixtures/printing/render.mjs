@@ -7,6 +7,14 @@ import { fileURLToPath } from 'node:url';
 import { writePrintingHandoff } from './handoff.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const corpusPath = path.resolve(here, '..', 'security', 'render-boundaries.json');
+const corpus = JSON.parse(readFileSync(corpusPath, 'utf8'));
+const safety = JSON.parse(execFileSync(process.env.MAKE_VIDEO_PYTHON ?? 'python',
+  [path.resolve(here, '..', '..', '..', '.github', 'skills', 'make-video', 'scripts', 'render_safety.py'),
+    corpusPath], { encoding: 'utf8' }));
+assert.deepEqual(safety.escaped, corpus.texts.map(case_ => case_.expected));
+assert.deepEqual(safety.ass_filters, Object.fromEntries(
+  corpus.safe_ass_filenames.map(name => [name, `ass=filename=${name}`])));
 const args = process.argv.slice(2);
 const language = args[0] ?? 'en';
 if (args.length > 1 || !['en', 'ar'].includes(language)) {
@@ -45,7 +53,7 @@ for (const variant of ['clean', 'burned']) {
   const jpg = path.join(picture, variant, 'thumbnail.jpg');
   ff('-n', '-f', 'lavfi', '-i', 'color=c=0x152634:s=1280x720:r=30',
     '-i', wav, '-map', '0:v:0', '-map', '1:a:0', '-vf',
-    variant === 'clean' ? 'ass=scenes.ass' : `ass=scenes.ass,${subtitleFilter}`,
+    variant === 'clean' ? safety.ass_filters['scenes.ass'] : `${safety.ass_filters['scenes.ass']},${subtitleFilter}`,
     '-af', 'apad', '-t', '15', '-c:v', 'libx264', '-preset', 'veryfast',
     '-threads', '2', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', mp4);
   ff('-n', '-ss', '7', '-i', mp4, '-frames:v', '1', '-q:v', '2', jpg);
