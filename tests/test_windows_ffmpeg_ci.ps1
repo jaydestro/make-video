@@ -44,7 +44,7 @@ Assert-True (@($chocolateyResult).Count -eq 1 -and $chocolateyResult -eq 0) 'Cho
 $oldWorkspace = $env:GITHUB_WORKSPACE
 $oldPathFile = $env:GITHUB_PATH
 $oldHash = $env:FFMPEG_FALLBACK_SHA256
-$testRoot = Join-Path (Get-Location).Path '.local\test-windows-ffmpeg-installer'
+$testRoot = Join-Path (Get-Location).Path ('.local\test-windows-ffmpeg-installer-' + [guid]::NewGuid().ToString('N'))
 if (Test-Path -LiteralPath $testRoot) { throw 'Installer test directory already exists.' }
 New-Item -ItemType Directory -Path $testRoot -Force | Out-Null
 try {
