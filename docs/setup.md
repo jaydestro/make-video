@@ -27,6 +27,8 @@ Azure CLI, Bicep, and `azd` are different tools. This workflow uses `az` for the
 
 Hosted workers cannot borrow your laptop's `az login` session. Use an explicitly configured workload/managed identity or a supported authenticated tool, or have the operator complete the host's supported sign-in flow. Do not copy tokens or CLI credential caches into a repository, upload them in chat, or assume a GitHub login grants Azure access.
 
+For a GitHub Actions-backed Copilot worker, Microsoft documents [GitHub OIDC federation to a dedicated Entra managed identity](https://learn.microsoft.com/en-us/azure/developer/azure-developer-cli/extensions/copilot-coding-agent-extension). An operator configures the trust and the default-branch Copilot setup workflow. The documented Reader grant is for discovery, not speech generation; grant only the selected service's inference permissions on the intended resource. Verify identity, target, and network access from the actual worker before authorizing a greeting. A successful sign-in or standalone Actions run is not proof that the Copilot worker can export audio.
+
 ## What onboarding checks
 
 `/make-video onboarding` inspects the workspace that will render the video. All first-time production requests, including bare-URL YOLO and natural-language requests, pause for the same choices. Choose local or remote narration, or supply a permitted recording. **Use this time only** leaves no saved preferences; skipping setup blocks production. A defaults-only edit is not onboarding.
@@ -60,7 +62,7 @@ English is the tested default. Requesting multiple video languages means separat
 
 Say **"Use Make Video onboarding with Microsoft Foundry. Tell me what setup is needed."** An Azure account alone is not a ready narration service.
 
-Confirm the intended Entra identity, tenant, subscription and resource before the agent lists models or sends content. It must not reuse another user's cached account or project defaults on a shared machine. A cloud runner needs its own approved identity or connector at the right scope. See [Foundry visuals](../.github/skills/make-video/references/readiness.md#choose-foundry-for-visual-assets) if you also want to generate shots remotely. A selectable image or video model does not replace a verified final assembler, encoder or artifact host.
+With Entra, confirm the intended identity, tenant, subscription and resource before the agent lists models or sends content. It must not reuse another user's cached account or project defaults on a shared machine. A cloud runner needs its own approved identity or connector at the right scope. If you explicitly choose API-key authentication for Azure OpenAI speech, confirm the exact trusted endpoint, deployment, model and credential environment variable instead; that route does not require an Entra session and is never an automatic fallback. See [Foundry visuals](../.github/skills/make-video/references/readiness.md#choose-foundry-for-visual-assets) if you also want to generate shots remotely. A selectable image or video model does not replace a verified final assembler, encoder or artifact host.
 
 For provider setup alone, use **`/make-video foundry`** or **"Set up Foundry for narration."** The video agent presents the separate operator handoff and returns to the checkpoint after setup; onboarding adds workspace readiness and a separately authorized proof.
 
