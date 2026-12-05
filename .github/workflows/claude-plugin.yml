@@ -1,14 +1,21 @@
 name: Claude plugin release
 on:
   pull_request:
-    branches: [main]
-    paths: &inputs
+    paths:
       - '.github/skills/make-video/**'
       - '.github/skills/.claude-plugin/plugin.json'
       - 'LICENSE'
+      - '.github/workflows/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'examples/voices/**'
+      - 'examples/moonshift/**'
   push:
     branches: [main]
-    paths: *inputs
+    paths:
+      - '.github/skills/make-video/**'
+      - '.github/skills/.claude-plugin/plugin.json'
+      - 'LICENSE'
 
 permissions:
   contents: read
