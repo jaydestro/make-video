@@ -15,6 +15,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 import urllib.error
@@ -24,6 +25,7 @@ import wave
 
 
 ARM_VERSION = "2024-10-01"
+ARM_ORIGIN = "https://management.azure.com"
 SPEECH_VERSION = "2025-03-01-preview"
 AUDIENCE = "https://cognitiveservices.azure.com"
 KEY_ENV = "AZURE_OPENAI_API_KEY"
@@ -36,7 +38,7 @@ class FoundryError(Exception):
 def subscription_from_id(account_id):
     match = re.fullmatch(
         r"/subscriptions/([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})"
-        r"/resourceGroups/[A-Za-z0-9_.()-]+"
+        r"/resourceGroups/(?!\.{1,2}/)[A-Za-z0-9_.()-]+"
         r"/providers/Microsoft\.CognitiveServices/accounts/[A-Za-z0-9-]+",
         account_id,
     )
@@ -67,18 +69,154 @@ def run_az(arguments, failure):
     return result.stdout
 
 
-def arm_get(resource_id, subscription, failure):
-    url = ("https://management.azure.com" + urllib.parse.quote(resource_id, safe="/")
-           + "?api-version=" + ARM_VERSION)
+def management_tenant(subscription):
     raw = run_az(
-        ["rest", "--method", "GET", "--url", url,
-         "--subscription", subscription, "--output", "json"],
+        ["account", "show", "--subscription", subscription,
+         "--query", "{id:id,tenantId:tenantId,environmentName:environmentName}", "-o", "json"],
+        "Could not read the selected Azure CLI account. Run az login and verify the subscription.",
+    )
+    try:
+        context = json.loads(raw)
+    except (ValueError, TypeError):
+        raise FoundryError("Azure CLI returned an invalid account context.") from None
+    if (not isinstance(context, dict) or not isinstance(context.get("id"), str)
+            or context["id"].lower() != subscription.lower()
+            or not isinstance(context.get("tenantId"), str) or not context["tenantId"]):
+        raise FoundryError("Azure CLI returned a different or unidentified subscription or tenant.")
+    if context.get("environmentName") != "AzureCloud":
+        raise FoundryError("This helper supports Azure public cloud (AzureCloud) only.")
+    return context["tenantId"]
+
+
+def azure_token(subscription, tenant, resource_args, failure, known_markers=None):
+    raw = run_az(
+        ["account", "get-access-token", "--subscription", subscription, *resource_args,
+         "--query", "{token:accessToken,subscription:subscription,tenant:tenant}", "-o", "json"],
         failure,
     )
     try:
+        token = json.loads(raw)
+    except (ValueError, TypeError):
+        raise FoundryError(failure) from None
+    if isinstance(token, dict):
+        remember_credential(known_markers, token.get("token"))
+    if (not isinstance(token, dict) or not isinstance(token.get("subscription"), str)
+            or token["subscription"].lower() != subscription.lower()
+            or not isinstance(token.get("tenant"), str) or token["tenant"].lower() != tenant.lower()
+            or not isinstance(token.get("token"), str)
+            or not re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", token["token"])):
+        raise FoundryError(failure)
+    return token["token"]
+
+
+def requests_for_proxy(proxy_scheme):
+    try:
+        import requests
+    except ImportError:
+        raise FoundryError(
+            "This HTTPS or SOCKS proxy needs the optional requests package for safe HTTPS access; "
+            "no request was made."
+        ) from None
+
+    if proxy_scheme.startswith("socks"):
+        try:
+            import socks  # noqa: F401
+        except ImportError:
+            raise FoundryError(
+                "This SOCKS proxy needs the optional requests SOCKS dependencies for safe HTTPS access; "
+                "no request was made."
+            ) from None
+    return requests
+
+
+def proxy_settings(host, markers):
+    proxies = urllib.request.getproxies()
+    proxy = proxies.get("https") or proxies.get("all")
+    if not proxy or urllib.request.proxy_bypass(host):
+        return proxies, None
+    if any(marker in proxy.encode("utf-8") for marker in markers):
+        raise FoundryError("The proxy configuration contains an active credential; no request was made.")
+    if "://" not in proxy:
+        proxy = "http://" + proxy
+    scheme = urllib.parse.urlsplit(proxy).scheme.lower()
+    if scheme not in ("http", "https", "socks4", "socks4a", "socks5", "socks5h"):
+        raise FoundryError("Unsupported proxy scheme; no request was made.")
+    proxies["https"] = proxy
+    return proxies, scheme
+
+
+def _requests_arm_get(url, credential, failure, proxy_scheme):
+    requests = requests_for_proxy(proxy_scheme)
+
+    class Bearer(requests.auth.AuthBase):
+        def __call__(self, request):
+            request.headers["Authorization"] = "Bearer " + credential
+            return request
+
+    with requests.Session() as session:
+        with session.get(url, auth=Bearer(), allow_redirects=False, timeout=90) as response:
+            if 300 <= response.status_code < 400:
+                raise FoundryError("Refusing HTTP redirect; no credential will be forwarded to another URL.")
+            if response.status_code != 200:
+                raise FoundryError(failure)
+            return response.content
+
+
+def arm_request(url, credential, failure):
+    try:
+        target = urllib.parse.urlsplit(url)
+        if target.scheme != "https" or target.netloc != "management.azure.com" or target.fragment:
+            raise FoundryError("Refusing an untrusted Azure management endpoint.")
+        proxies, scheme = proxy_settings("management.azure.com", credential_markers(credential))
+        if scheme in ("https", "socks4", "socks4a", "socks5", "socks5h"):
+            return _requests_arm_get(url, credential, failure, scheme)
+        bundle = os.environ.get("REQUESTS_CA_BUNDLE") or os.environ.get("CURL_CA_BUNDLE")
+        if bundle and os.path.isdir(bundle):
+            context = ssl.create_default_context(capath=bundle)
+        else:
+            context = ssl.create_default_context(cafile=bundle)
+        request = urllib.request.Request(
+            url, method="GET", headers={"Authorization": "Bearer " + credential, "Accept": "application/json"},
+        )
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler(proxies), urllib.request.HTTPSHandler(context=context), NoRedirect()
+        )
+        with opener.open(request, timeout=90) as response:
+            if isinstance(response.status, int) and 300 <= response.status < 400:
+                raise FoundryError("Refusing HTTP redirect; no credential will be forwarded to another URL.")
+            if response.status != 200:
+                raise FoundryError(failure)
+            return response.read()
+    except urllib.error.HTTPError as error:
+        is_redirect = isinstance(error.code, int) and 300 <= error.code < 400
+        try:
+            error.close()
+        except Exception:
+            pass
+        if is_redirect:
+            raise FoundryError("Refusing HTTP redirect; no credential will be forwarded to another URL.") from None
+        raise FoundryError(failure) from None
+    except FoundryError:
+        raise
+    except Exception:
+        raise FoundryError(failure) from None
+
+
+def arm_get(resource_id, credential, failure):
+    url = ARM_ORIGIN + urllib.parse.quote(resource_id, safe="/") + "?api-version=" + ARM_VERSION
+    markers = credential_markers(credential)
+    if any(marker in url.encode("ascii") for marker in markers):
+        raise FoundryError("The management request URL contains the active credential; nothing was requested.")
+    raw = arm_request(url, credential, failure)
+    if not isinstance(raw, bytes) or any(marker in raw for marker in markers):
+        raise FoundryError("Azure management returned invalid data or reflected an active credential.")
+    try:
         data = json.loads(raw)
     except (ValueError, TypeError):
-        raise FoundryError("Azure CLI returned invalid management-plane JSON.") from None
+        raise FoundryError("Azure returned invalid management-plane JSON.") from None
+    normalized = json.dumps(data, ensure_ascii=True).encode("ascii")
+    if any(marker in normalized for marker in markers):
+        raise FoundryError("Azure management reflected an active credential.")
     if not isinstance(data, dict) or str(data.get("id", "")).lower() != resource_id.lower():
         raise FoundryError("Azure returned a different or unidentified resource; refusing to continue.")
     return data
@@ -121,9 +259,10 @@ def validate_key_env(name):
         raise FoundryError("Use an environment variable name such as AZURE_OPENAI_API_KEY for --api-key-env.")
 
 
-def read_api_key(name):
+def read_api_key(name, known_markers=None):
     validate_key_env(name)
     key = os.environ.get(name, "")
+    remember_credential(known_markers, key)
     if not key:
         raise FoundryError(
             f"Set {name} to the account's API key in this environment, or use Microsoft Entra ID. "
@@ -135,7 +274,7 @@ def read_api_key(name):
 
 
 def credential_markers(credential):
-    raw = credential.encode("ascii")
+    raw = credential.encode("utf-8")
     quoted = urllib.parse.quote(credential, safe="")
     quoted_lower = re.sub(r"%[0-9A-F]{2}", lambda match: match.group().lower(), quoted)
     return {
@@ -152,15 +291,48 @@ def credential_markers(credential):
     }
 
 
-def inspect_target(account_id, deployment):
+def remember_credential(markers, credential):
+    if markers is None or not isinstance(credential, str) or not credential:
+        return
+    try:
+        markers.update(credential_markers(credential))
+    except UnicodeError:
+        markers.add(json.dumps(credential, ensure_ascii=True)[1:-1].encode("ascii"))
+
+
+def guarded_print(message, markers, stream, fallback):
+    for candidate in (message, fallback):
+        if candidate and not any(marker in candidate.encode("utf-8") for marker in markers):
+            print(candidate, file=stream)
+            return
+
+
+def report_json(report, markers):
+    output = json.dumps(report, indent=2)
+    endpoint = report.get("account", {}).get("endpoint", "")
+    endpoint_bytes = endpoint.encode("ascii") if isinstance(endpoint, str) else b""
+    if any(marker in output.encode("utf-8") or marker.lower() in endpoint_bytes for marker in markers):
+        raise FoundryError("Azure management metadata reflected an active credential; no metadata was printed.")
+    return output
+
+
+def inspect_target(account_id, deployment, defer_on_success=False, known_markers=None):
     subscription = subscription_from_id(account_id)
     validate_deployment(deployment)
+    tenant = management_tenant(subscription)
+    credential = azure_token(
+        subscription, tenant, ["--resource-type", "arm"],
+        "Could not obtain an ARM token. Run az login and verify the selected subscription and tenant.",
+        known_markers,
+    )
+    markers = credential_markers(credential)
     report = {}
+    deferred = False
     try:
         account = arm_get(
-            account_id, subscription,
+            account_id, credential,
             "Could not read the account. Run az login and verify the subscription, "
-            "account ARM ID, and management-plane read permission (for example Reader).",
+            "account ARM ID, management-plane read permission (for example Reader), HTTPS proxy, and CA trust.",
         )
         properties = account.get("properties") or {}
         if not isinstance(properties, dict):
@@ -168,11 +340,12 @@ def inspect_target(account_id, deployment):
         local_auth_disabled = properties.get("disableLocalAuth")
         if local_auth_disabled is not None and not isinstance(local_auth_disabled, bool):
             raise FoundryError("Azure returned invalid account authentication metadata.")
-        report["account"] = {"disableLocalAuth": local_auth_disabled}
+        report["account"] = {"location": account.get("location"), "disableLocalAuth": local_auth_disabled}
         endpoint = openai_endpoint(properties)
-        report["account"]["endpoint_validated"] = True
+        report["account"]["endpoint"] = endpoint
+        report_json(report, markers)
         target = arm_get(
-            account_id + "/deployments/" + deployment, subscription,
+            account_id + "/deployments/" + deployment, credential,
             "Setup needed: could not read the intended deployment. Verify it exists "
             "in this account, and check az login and management-plane read permission. "
             "A gpt-4o-mini-tts deployment must be provisioned separately.",
@@ -183,23 +356,27 @@ def inspect_target(account_id, deployment):
         model = properties["model"]
         version = model.get("version")
         report["deployment"] = {
-            "model_matches": model.get("name") == "gpt-4o-mini-tts",
-            "version_present": isinstance(version, str) and bool(version.strip()),
-            "ready": properties.get("provisioningState") == "Succeeded",
+            "name": deployment,
+            "model": model.get("name"),
+            "version": version,
+            "state": properties.get("provisioningState"),
         }
-        if not report["deployment"]["model_matches"] or not report["deployment"]["version_present"]:
+        report_json(report, markers)
+        if model.get("name") != "gpt-4o-mini-tts" or not isinstance(version, str) or not version.strip():
             raise FoundryError("Setup needed: expected gpt-4o-mini-tts with an ARM-reported model version.")
-        if not report["deployment"]["ready"]:
+        if properties.get("provisioningState") != "Succeeded":
             raise FoundryError("Setup needed: the intended deployment must reach Succeeded before synthesis.")
         report["management_checks_passed"] = True
         report["inference_tested"] = False
-        return subscription, endpoint
+        report_json(report, markers)
+        deferred = defer_on_success
+        return subscription, endpoint, tenant, credential, report
     finally:
-        if report:
-            print(json.dumps(report, indent=2))
+        if report and not deferred:
+            print(report_json(report, markers))
 
 
-def doctor(render_tools=False, auth="entra", key_env=KEY_ENV):
+def doctor(render_tools=False, auth="entra", key_env=KEY_ENV, known_markers=None):
     report = {
         "python": {"version": sys.version.split()[0], "minimum": "3.10",
                    "supported": sys.version_info >= (3, 10)},
@@ -207,11 +384,19 @@ def doctor(render_tools=False, auth="entra", key_env=KEY_ENV):
         "azure_cli": {"available": bool(shutil.which("az"))},
     }
     cli = report["azure_cli"]
+    markers = set()
     if auth == "key":
         validate_key_env(key_env)
-        present = bool(os.environ.get(key_env))
-        report["api_key"] = {"environment_variable": key_env, "present": present,
+        key_value = os.environ.get(key_env, "")
+        present = bool(key_value)
+        if present:
+            remember_credential(markers, key_value)
+            remember_credential(known_markers, key_value)
+        name_withheld = any(marker in key_env.encode("utf-8") for marker in markers)
+        report["api_key"] = {"environment_variable": None if name_withheld else key_env, "present": present,
                              "note": "Presence only; the value is never printed or validated against Azure."}
+        if name_withheld:
+            report["api_key"]["name_withheld"] = True
         if not present:
             report["api_key"]["action"] = (f"Set {key_env} in this environment yourself, "
                                            "or use Microsoft Entra ID. Never paste keys into chat.")
@@ -248,7 +433,13 @@ def doctor(render_tools=False, auth="entra", key_env=KEY_ENV):
         }
     ready = report["python"]["supported"] and auth_ready
     report["local_prerequisites_ready"] = ready
-    print(json.dumps(report, indent=2))
+    output = json.dumps(report, indent=2)
+    if any(marker in output.encode("utf-8") for marker in markers):
+        message = "Key metadata withheld."
+        if not any(marker in message.encode("utf-8") for marker in markers):
+            print(message, file=sys.stderr)
+        return 1
+    print(output)
     return 0 if ready else 1
 
 
@@ -285,6 +476,24 @@ def http_failure(status, auth="entra"):
     )
 
 
+def _requests_speech_post(url, headers, payload, proxy_scheme, auth):
+    requests = requests_for_proxy(proxy_scheme)
+
+    class CredentialHeaders(requests.auth.AuthBase):
+        def __call__(self, request):
+            request.headers.update(headers)
+            return request
+
+    with requests.Session() as session:
+        with session.post(
+            url, auth=CredentialHeaders(), data=payload, headers={"Content-Type": "application/json"},
+            allow_redirects=False, timeout=120,
+        ) as response:
+            if response.status_code != 200:
+                raise FoundryError(http_failure(response.status_code, auth))
+            return response.content
+
+
 def validate_wav(data):
     try:
         if (len(data) < 12 or data[:4] != b"RIFF" or data[8:12] != b"WAVE"
@@ -302,7 +511,7 @@ def validate_wav(data):
         raise FoundryError("Speech returned an invalid, empty, unsupported, or truncated WAV; no output saved.") from None
 
 
-def synthesize(args):
+def synthesize(args, known_markers=None):
     if not args.approve_synthesis:
         raise FoundryError("Synthesis may incur charges. Explicit --approve-synthesis is required for this run.")
     if os.path.lexists(args.out):
@@ -319,26 +528,32 @@ def synthesize(args):
         raise FoundryError("Use a built-in voice ID supported by the deployment, for example alloy.")
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}(?:-preview)?", args.api_version):
         raise FoundryError("Use an explicit speech API version such as 2025-03-01-preview.")
+    management_credential = None
+    report = None
     if args.auth == "key":
         if args.account_id or not args.endpoint:
             raise FoundryError("Key auth uses --endpoint https://NAME.openai.azure.com instead of --account-id.")
         validate_deployment(args.deployment)
         endpoint = trusted_endpoint(args.endpoint)
-        credential = read_api_key(args.api_key_env)
+        credential = read_api_key(args.api_key_env, known_markers)
         headers = {"api-key": credential}
     else:
         if args.endpoint or not args.account_id:
             raise FoundryError("Microsoft Entra auth uses --account-id; the endpoint is read from Azure.")
-        subscription, endpoint = inspect_target(args.account_id, args.deployment)
-        credential = run_az(
-            ["account", "get-access-token", "--subscription", subscription,
-             "--resource", AUDIENCE, "--query", "accessToken", "-o", "tsv"],
+        subscription, endpoint, tenant, management_credential, report = inspect_target(
+            args.account_id, args.deployment, defer_on_success=True, known_markers=known_markers
+        )
+        credential = azure_token(
+            subscription, tenant, ["--resource", AUDIENCE],
             "Could not obtain an inference token. Run az login and verify access to the target subscription.",
-        ).strip()
-        if not re.fullmatch(r"[A-Za-z0-9._~-]+", credential):
-            raise FoundryError("Azure CLI returned no usable inference token. Run az login and retry explicitly.")
+            known_markers,
+        )
         headers = {"Authorization": "Bearer " + credential}
     markers = credential_markers(credential)
+    if management_credential:
+        markers.update(credential_markers(management_credential))
+    if report:
+        print(report_json(report, markers))
     text_bytes = text.encode("utf-8")
     if any(marker in text_bytes for marker in markers):
         raise FoundryError("Narration text contains the active credential. Nothing was requested.")
@@ -355,17 +570,21 @@ def synthesize(args):
     # Hostnames are canonicalized to lowercase, but URL paths remain case-sensitive.
     if any(marker in url_bytes or marker.lower() in endpoint_bytes for marker in markers):
         raise FoundryError("The request URL contains the active credential. Nothing was requested.")
-    request = urllib.request.Request(
-        url, method="POST",
-        headers={**headers, "Content-Type": "application/json"},
-        data=json.dumps({"model": args.deployment, "voice": args.voice,
-                         "input": text, "response_format": "wav"}).encode("utf-8"),
-    )
+    payload = json.dumps({"model": args.deployment, "voice": args.voice,
+                          "input": text, "response_format": "wav"}).encode("utf-8")
     try:
-        with urllib.request.build_opener(NoRedirect()).open(request, timeout=120) as response:
-            if response.status != 200:
-                raise FoundryError(http_failure(response.status, args.auth))
-            data = response.read()
+        proxies, scheme = proxy_settings(urllib.parse.urlsplit(endpoint).hostname, markers)
+        if scheme in ("https", "socks4", "socks4a", "socks5", "socks5h"):
+            data = _requests_speech_post(url, headers, payload, scheme, args.auth)
+        else:
+            request = urllib.request.Request(
+                url, method="POST", headers={**headers, "Content-Type": "application/json"}, data=payload,
+            )
+            opener = urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler(proxies))
+            with opener.open(request, timeout=120) as response:
+                if response.status != 200:
+                    raise FoundryError(http_failure(response.status, args.auth))
+                data = response.read()
     except urllib.error.HTTPError as error:
         message = http_failure(error.code, args.auth)
         try:
@@ -406,7 +625,7 @@ def synthesize(args):
                 args.out.unlink()
             except OSError:
                 pass
-    print(f"Saved validated WAV: {args.out} ({seconds:.3f}s).")
+    guarded_print(f"Saved validated WAV: {args.out} ({seconds:.3f}s).", markers, sys.stdout, "Saved output.")
 
 
 def main(argv=None):
@@ -414,7 +633,7 @@ def main(argv=None):
     commands = parser.add_subparsers(dest="command", required=True)
     diagnose = commands.add_parser("doctor", help="Offline tool and cached Azure CLI session or API-key variable checks")
     diagnose.add_argument("--render-tools", action="store_true", help="Also report optional ffmpeg/ffprobe")
-    check = commands.add_parser("check", help="Read account/deployment metadata with Azure CLI only; no inference or audio")
+    check = commands.add_parser("check", help="Read account/deployment metadata from Azure; no inference or audio")
     say = commands.add_parser("synthesize", help="Explicitly approved, potentially billable speech request")
     check.add_argument("--account-id", required=True, help="Full Cognitive Services account ARM ID")
     say.add_argument("--account-id", help="Entra auth: full Cognitive Services account ARM ID")
@@ -433,20 +652,21 @@ def main(argv=None):
     say.add_argument("--api-version", default=SPEECH_VERSION,
                      help="Speech REST version (default: %(default)s); requires live runtime confirmation")
     args = parser.parse_args(argv)
+    known_markers = set()
     try:
         if args.command == "doctor":
-            return doctor(args.render_tools, args.auth, args.api_key_env)
+            return doctor(args.render_tools, args.auth, args.api_key_env, known_markers)
         if args.command == "check":
-            inspect_target(args.account_id, args.deployment)
+            inspect_target(args.account_id, args.deployment, known_markers=known_markers)
         else:
-            synthesize(args)
+            synthesize(args, known_markers)
         return 0
     except FoundryError as error:
-        print(f"Error: {error}", file=sys.stderr)
+        guarded_print(f"Error: {error}", known_markers, sys.stderr, "Error: Output withheld.")
         return 1
     except Exception:
-        print("Error: Unexpected helper failure. No automatic retry was made; verify usage before retrying.",
-              file=sys.stderr)
+        guarded_print("Error: Unexpected helper failure. No automatic retry was made; verify usage before retrying.",
+                      known_markers, sys.stderr, "Error: Output withheld.")
         return 1
 
 

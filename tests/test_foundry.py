@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import types
 import unittest
 from unittest import mock
 import urllib.error
@@ -28,6 +29,8 @@ ACCOUNT = (f"/subscriptions/{SUBSCRIPTION}/resourceGroups/test-rg/"
 DEPLOYMENT = "speech-test"
 ENDPOINT = "https://test-account.openai.azure.com"
 SECRET = "private-token-must-not-leak"
+ARM_SECRET = "private-management-token-must-not-leak"
+TENANT = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
 
 
 def completed(value=None, code=0, stdout=None):
@@ -50,6 +53,18 @@ def deployment():
         "properties": {"provisioningState": "Succeeded",
                        "model": {"name": "gpt-4o-mini-tts", "version": "2025-03-20"}},
     }
+
+
+def context():
+    return {"id": SUBSCRIPTION, "tenantId": TENANT, "environmentName": "AzureCloud"}
+
+
+def token(credential=SECRET, subscription=SUBSCRIPTION, tenant=TENANT):
+    return completed({"token": credential, "subscription": subscription, "tenant": tenant})
+
+
+def arm_json(value):
+    return json.dumps(value).encode("utf-8")
 
 
 def wav_bytes():
@@ -88,6 +103,32 @@ def wav_with_credential(in_samples, credential=SECRET, encoding="raw"):
     return data
 
 
+def capturing_requests_session(requests, status, content):
+    class Adapter(requests.adapters.BaseAdapter):
+        def __init__(self):
+            self.calls = []
+
+        def send(self, request, **kwargs):
+            self.calls.append((request, kwargs))
+            response = requests.Response()
+            response.status_code = status
+            response._content = content
+            response._content_consumed = True
+            response.url = request.url
+            response.request = request
+            if 300 <= status < 400:
+                response.headers["Location"] = "https://evil.example/"
+            return response
+
+        def close(self):
+            pass
+
+    session = requests.Session()
+    adapter = Adapter()
+    session.mount("https://", adapter)
+    return session, adapter
+
+
 class VoiceInstructions(unittest.TestCase):
     def test_hosted_synthesis_uses_opaque_credentials_not_manual_request_recipes(self):
         instructions = VOICE_INSTRUCTIONS.read_text(encoding="utf-8")
@@ -117,13 +158,23 @@ class FoundryHelper(unittest.TestCase):
         self.which = mock.patch.object(foundry.shutil, "which", return_value="az").start()
         self.run = mock.patch.object(foundry.subprocess, "run").start()
         self.build_opener = mock.patch.object(foundry.urllib.request, "build_opener").start()
+        self.proxies = mock.patch.object(foundry.urllib.request, "getproxies", return_value={}).start()
+        self.proxy_bypass = mock.patch.object(foundry.urllib.request, "proxy_bypass", return_value=False).start()
+        self.arm_request = mock.patch.object(foundry, "arm_request").start()
         self.addCleanup(mock.patch.stopall)
-        self.run.side_effect = [
-            completed(account()), completed(deployment()), completed(stdout=SECRET + "\n")
-        ]
+        self.configure_management()
         self.response = self.build_opener.return_value.open.return_value.__enter__.return_value
         self.response.status = 200
         self.response.read.return_value = wav_bytes()
+
+    def configure_management(self, metadata=None, target=None, management=ARM_SECRET, inference=SECRET):
+        self.run.reset_mock(side_effect=True)
+        self.run.side_effect = [completed(context()), token(management), token(inference)]
+        self.arm_request.reset_mock(side_effect=True)
+        self.arm_request.side_effect = [
+            arm_json(account() if metadata is None else metadata),
+            arm_json(deployment() if target is None else target),
+        ]
 
     def command(self, name="synthesize", approved=True, extra=()):
         args = [name, "--account-id", ACCOUNT, "--deployment", DEPLOYMENT]
@@ -138,12 +189,14 @@ class FoundryHelper(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = foundry.main(args)
-        self.assertFalse(SECRET in out.getvalue() + err.getvalue(),
-                         "stdout or stderr reflected a synthetic credential")
+        for credential in (SECRET, ARM_SECRET):
+            self.assertNotIn(credential, out.getvalue() + err.getvalue(),
+                             "stdout or stderr reflected a synthetic credential")
         return code, out.getvalue(), err.getvalue()
 
     def assert_no_requests(self):
         self.run.assert_not_called()
+        self.arm_request.assert_not_called()
         self.build_opener.assert_not_called()
 
     def test_import_and_help_are_offline_without_cli(self):
@@ -197,26 +250,37 @@ class FoundryHelper(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         report = json.loads(out)
         self.assertEqual(report["account"], {
-            "disableLocalAuth": True, "endpoint_validated": True,
+            "location": "eastus2", "disableLocalAuth": True, "endpoint": ENDPOINT,
         })
         self.assertEqual(report["deployment"], {
-            "model_matches": True, "version_present": True, "ready": True,
+            "name": DEPLOYMENT, "model": "gpt-4o-mini-tts",
+            "version": "2025-03-20", "state": "Succeeded",
         })
+        self.assertTrue(report["management_checks_passed"])
         self.assertFalse(report["inference_tested"])
         self.assertEqual(self.run.call_count, 2)
-        for call, resource in zip(self.run.call_args_list, [ACCOUNT, ACCOUNT + "/deployments/" + DEPLOYMENT]):
+        for call in self.run.call_args_list:
             args = call.args[0]
-            self.assertEqual(args[1:4], ["rest", "--method", "GET"])
-            self.assertEqual(args[args.index("--url") + 1],
-                             "https://management.azure.com" + resource + "?api-version=2024-10-01")
             self.assertEqual(args[args.index("--subscription") + 1], SUBSCRIPTION)
+            self.assertNotIn(ARM_SECRET, repr(args))
+        token_args = self.run.call_args_list[1].args[0]
+        self.assertEqual(token_args[token_args.index("--resource-type") + 1], "arm")
+        for call, resource in zip(
+            self.arm_request.call_args_list, [ACCOUNT, ACCOUNT + "/deployments/" + DEPLOYMENT]
+        ):
+            url, credential, _ = call.args
+            self.assertEqual(url, "https://management.azure.com" + resource + "?api-version=2024-10-01")
+            self.assertEqual(credential, ARM_SECRET)
+        self.assertEqual(self.arm_request.call_count, 2)
         self.build_opener.assert_not_called()
 
     def test_missing_deployment_keeps_account_inspection_and_reports_setup_needed(self):
-        self.run.side_effect = [completed(account()), completed(code=1, stdout=SECRET)]
+        self.arm_request.side_effect = [
+            arm_json(account()), foundry.FoundryError("Setup needed: could not read the intended deployment.")
+        ]
         code, out, err = self.invoke(self.command("check"))
         self.assertEqual(code, 1)
-        self.assertTrue(json.loads(out)["account"]["endpoint_validated"])
+        self.assertEqual(json.loads(out)["account"]["endpoint"], ENDPOINT)
         self.assertIn("Setup needed", err)
         self.assertIn("deployment", err)
         self.assertEqual(self.run.call_count, 2)
@@ -224,85 +288,215 @@ class FoundryHelper(unittest.TestCase):
 
     def test_management_metadata_cannot_echo_credentials(self):
         cases = (
-            ("location", "check", 0),
+            ("location", "check", 1),
             ("disableLocalAuth", "check", 1),
-            ("endpoint", "check", 0),
+            ("endpoint", "check", 1),
             ("model", "check", 1),
-            ("version", "check", 0),
+            ("version", "check", 1),
             ("version_object", "check", 1),
             ("state", "check", 1),
-            ("version", "synthesize", 0),
+            ("version", "synthesize", 1),
         )
         for field, command, expected in cases:
             with self.subTest(field=field, command=command), mock.patch.dict(foundry.os.environ):
                 foundry.os.environ.pop(foundry.KEY_ENV, None)
                 metadata, target = account(), deployment()
                 if field == "location":
-                    metadata["location"] = SECRET
+                    metadata["location"] = ARM_SECRET
                 elif field == "disableLocalAuth":
-                    metadata["properties"][field] = SECRET
+                    metadata["properties"][field] = ARM_SECRET
                 elif field == "endpoint":
                     metadata["properties"]["endpoints"]["OpenAI Language Model Instance API"] = (
-                        f"https://{SECRET}.openai.azure.com"
+                        f"https://{ARM_SECRET}.openai.azure.com"
                     )
                 elif field == "model":
-                    target["properties"]["model"]["name"] = SECRET
+                    target["properties"]["model"]["name"] = ARM_SECRET
                 elif field in ("version", "version_object"):
                     target["properties"]["model"]["version"] = (
-                        {"credential": SECRET} if field == "version_object" else SECRET
+                        {"credential": ARM_SECRET} if field == "version_object" else ARM_SECRET
                     )
                 else:
-                    target["properties"]["provisioningState"] = SECRET
-                self.run.reset_mock(side_effect=True)
-                self.run.side_effect = [
-                    completed(metadata), completed(target), completed(stdout=SECRET)
-                ]
+                    target["properties"]["provisioningState"] = ARM_SECRET
+                self.configure_management(metadata, target)
                 self.build_opener.reset_mock()
                 if self.output.exists():
                     self.output.unlink()
                 code, _, _ = self.invoke(self.command(command))
                 self.assertEqual(code, expected)
-                self.assertNotIn(SECRET, repr(self.run.call_args_list))
-                if code == 0 and command == "synthesize":
-                    self.assertNotIn(SECRET.encode("ascii"), self.output.read_bytes())
-                else:
-                    self.assertFalse(self.output.exists())
+                self.assertNotIn(ARM_SECRET, repr(self.run.call_args_list))
+                self.assertFalse(self.output.exists())
+                self.build_opener.assert_not_called()
 
-    def test_check_does_not_echo_metadata_matching_an_opaque_management_credential(self):
+    def test_check_rejects_benign_shaped_values_matching_the_management_credential(self):
         metadata, target = account(), deployment()
         original_values = {
             "location": metadata["location"],
-            "endpoint": ENDPOINT,
             "model": target["properties"]["model"]["name"],
             "version": target["properties"]["model"]["version"],
             "state": target["properties"]["provisioningState"],
         }
-
-        class OpaqueAz:
-            def __init__(self, credential):
-                self.credential = credential
-                self.responses = iter((metadata, target))
-
-            def __call__(self, args, **kwargs):
-                assert self.credential
-                return subprocess.CompletedProcess(args, 0, json.dumps(next(self.responses)), "")
-
-        observed = None
-        for field, hidden_credential in original_values.items():
+        for field, credential in original_values.items():
             with self.subTest(field=field):
-                self.assertIn(hidden_credential, json.dumps([metadata, target]))
-                self.run.reset_mock(side_effect=True)
-                self.run.side_effect = OpaqueAz(hidden_credential)
+                self.assertIn(credential, json.dumps([metadata, target]))
+                self.configure_management(metadata, target, management=credential)
                 code, out, err = self.invoke(self.command("check"))
-                self.assertEqual((code, err), (0, ""))
-                self.assertNotIn(hidden_credential, out)
-                self.assertNotIn(hidden_credential, repr(self.run.call_args_list))
+                self.assertEqual(code, 1)
+                self.assertNotIn(credential, out + err)
+                self.assertNotIn(credential, repr(self.run.call_args_list))
                 self.assertEqual(self.run.call_count, 2)
                 self.build_opener.assert_not_called()
-                if observed is None:
-                    observed = (out, err, self.run.call_args_list)
-                else:
-                    self.assertEqual((out, err, self.run.call_args_list), observed)
+
+    def test_management_reflections_are_rejected_before_output_or_audio(self):
+        credential = "management+token/with~punctuation"
+        variants = {
+            "raw": credential.encode(),
+            "base64": base64.b64encode(credential.encode()),
+            "hex": credential.encode().hex().encode(),
+            "url": urllib.parse.quote(credential, safe="").encode(),
+            "json-unicode": "".join(f"\\u{ord(char):04x}" for char in credential).encode(),
+        }
+        for encoding, value in variants.items():
+            for command in ("check", "synthesize"):
+                with self.subTest(encoding=encoding, command=command):
+                    metadata = account()
+                    metadata["location"] = "REPLACE-ME"
+                    self.configure_management(management=credential)
+                    self.arm_request.side_effect = [
+                        arm_json(metadata).replace(b"REPLACE-ME", value),
+                    ]
+                    self.build_opener.reset_mock()
+                    code, out, err = self.invoke(self.command(command))
+                    self.assertEqual(code, 1)
+                    self.assertIn("credential", err.lower())
+                    self.assertNotIn(credential, out + err + repr(self.run.call_args_list))
+                    self.assertNotIn(value.decode(), out + err)
+                    self.assertFalse(self.output.exists())
+                    self.build_opener.assert_not_called()
+
+    def test_inference_reflections_in_management_metadata_are_never_printed(self):
+        for field in ("location", "model", "version", "state"):
+            with self.subTest(field=field):
+                metadata, target = account(), deployment()
+                if field == "location":
+                    metadata["location"] = SECRET
+                    credential = SECRET
+                elif field == "model":
+                    credential = target["properties"]["model"]["name"]
+                elif field == "version":
+                    metadata_version = target["properties"]["model"]
+                    metadata_version["version"] = SECRET
+                    credential = SECRET
+                elif field == "state":
+                    credential = target["properties"]["provisioningState"]
+                self.configure_management(metadata, target, inference=credential)
+                self.build_opener.reset_mock()
+                code, out, err = self.invoke(self.command())
+                self.assertEqual(code, 1)
+                self.assertIn("credential", err.lower())
+                self.assertNotIn(credential, out + err)
+                self.assertEqual(out, "")
+                self.assertEqual(self.run.call_count, 3)
+                self.assertFalse(self.output.exists())
+                self.build_opener.assert_not_called()
+
+    def test_management_token_is_checked_in_speech_audio_and_output_path(self):
+        for encoding in ("raw", "base64", "utf16le", "utf16be", "hex"):
+            with self.subTest(encoding=encoding):
+                self.configure_management()
+                self.build_opener.reset_mock()
+                self.response.read.return_value = wav_with_credential(
+                    False, credential=ARM_SECRET, encoding=encoding
+                )
+                code, _, err = self.invoke(self.command())
+                self.assertEqual(code, 1)
+                self.assertIn("credential", err.lower())
+                self.assertFalse(self.output.exists())
+        self.configure_management()
+        self.build_opener.reset_mock()
+        self.output = self.folder / (ARM_SECRET + ".wav")
+        code, _, err = self.invoke(self.command())
+        self.assertEqual(code, 1)
+        self.assertIn("credential", err.lower())
+        self.assertFalse(self.output.exists())
+        self.build_opener.assert_not_called()
+
+    def test_management_context_and_token_mismatches_fail_before_arm_requests(self):
+        bad_contexts = [
+            completed(code=1, stdout=ARM_SECRET),
+            completed(stdout="invalid JSON " + ARM_SECRET),
+            completed({"id": "different", "tenantId": TENANT, "environmentName": "AzureCloud"}),
+            completed({"id": SUBSCRIPTION, "tenantId": "", "environmentName": "AzureCloud"}),
+            completed({"id": SUBSCRIPTION, "tenantId": TENANT, "environmentName": "AzureUSGovernment"}),
+        ]
+        bad_tokens = [
+            completed(code=1, stdout=ARM_SECRET),
+            completed(stdout="invalid JSON " + ARM_SECRET),
+            token(ARM_SECRET, subscription="different"),
+            token(ARM_SECRET, tenant="different"),
+            token(ARM_SECRET + "\ninvalid-header"),
+        ]
+        for response in bad_contexts:
+            with self.subTest(stage="context", response=response.returncode):
+                self.configure_management()
+                self.run.side_effect = [response]
+                code, out, _ = self.invoke(self.command("check"))
+                self.assertEqual((code, out), (1, ""))
+                self.arm_request.assert_not_called()
+        for response in bad_tokens:
+            with self.subTest(stage="token", response=response.returncode):
+                self.configure_management()
+                self.run.side_effect = [completed(context()), response]
+                code, out, _ = self.invoke(self.command("check"))
+                self.assertEqual((code, out), (1, ""))
+                self.arm_request.assert_not_called()
+        self.build_opener.assert_not_called()
+
+    def test_management_bad_json_and_deployment_id_fail_without_leaking(self):
+        target = deployment()
+        target["id"] += "-other"
+        for result in (b"not JSON", arm_json(target), foundry.FoundryError("Unavailable.")):
+            with self.subTest(result=type(result).__name__):
+                self.configure_management()
+                self.arm_request.side_effect = [arm_json(account()), result]
+                code, out, _ = self.invoke(self.command("check"))
+                self.assertEqual(code, 1)
+                self.assertEqual(json.loads(out)["account"]["endpoint"], ENDPOINT)
+                self.assertFalse(self.output.exists())
+                self.build_opener.assert_not_called()
+
+    def test_known_credentials_are_not_echoed_by_fixed_error_messages(self):
+        management = "Azure"
+        metadata = account()
+        metadata["location"] = management
+        self.configure_management(metadata, management=management)
+        code, out, err = self.invoke(self.command("check"))
+        self.assertEqual(code, 1)
+        self.assertNotIn(management, out + err)
+
+        inference = "cognitiveservices.azure.com"
+        self.configure_management(inference=inference)
+        self.build_opener.return_value.open.side_effect = urllib.error.HTTPError(
+            ENDPOINT, 401, inference, {}, io.BytesIO(inference.encode())
+        )
+        code, out, err = self.invoke(self.command())
+        self.assertEqual(code, 1)
+        self.assertNotIn(inference, out + err)
+        self.assertFalse(self.output.exists())
+
+        key = "SHORT"
+        with mock.patch.dict(foundry.os.environ, {key: key}):
+            code, out, err = self.invoke(self.key_command(extra=("--api-key-env", key)))
+        self.assertEqual(code, 1)
+        self.assertNotIn(key, out + err)
+
+    def test_known_credential_matching_success_message_is_not_echoed(self):
+        credential = "validated"
+        self.configure_management(inference=credential)
+        code, out, err = self.invoke(self.command())
+        self.assertEqual((code, err), (0, ""))
+        self.assertNotIn(credential, out)
+        self.assertIn("Saved output.", out)
+        self.assertEqual(self.output.read_bytes(), wav_bytes())
 
     def test_reflected_inference_credential_is_never_used_as_an_endpoint(self):
         encoded = base64.urlsafe_b64encode(SECRET.encode()).decode().rstrip("=")
@@ -324,14 +518,11 @@ class FoundryHelper(unittest.TestCase):
                     metadata["properties"]["customSubDomainName"] = label
                 if self.output.exists():
                     self.output.unlink()
-                self.run.reset_mock(side_effect=True)
-                self.run.side_effect = [
-                    completed(metadata), completed(deployment()), completed(stdout=credential)
-                ]
+                self.configure_management(metadata, inference=credential)
                 self.build_opener.reset_mock()
                 code, out, err = self.invoke(self.command())
                 self.assertEqual(code, 1)
-                self.assertIn("request url", err.lower())
+                self.assertIn("credential", err.lower())
                 self.assertNotIn(credential, out + err + repr(self.run.call_args_list))
                 self.assertNotIn(label.lower(), (out + err).lower())
                 self.assertFalse(self.output.exists())
@@ -405,8 +596,9 @@ class FoundryHelper(unittest.TestCase):
         token_args = self.run.call_args.args[0]
         self.assertEqual(token_args[1:], [
             "account", "get-access-token", "--subscription", SUBSCRIPTION,
-            "--resource", "https://cognitiveservices.azure.com", "--query", "accessToken",
-            "-o", "tsv", "--only-show-errors",
+            "--resource", "https://cognitiveservices.azure.com",
+            "--query", "{token:accessToken,subscription:subscription,tenant:tenant}",
+            "-o", "json", "--only-show-errors",
         ])
         self.assertNotIn(SECRET, repr(self.run.call_args_list))
         request = self.build_opener.return_value.open.call_args.args[0]
@@ -419,6 +611,158 @@ class FoundryHelper(unittest.TestCase):
         })
         self.assertIsInstance(self.build_opener.call_args.args[0], foundry.NoRedirect)
         self.build_opener.return_value.open.assert_called_once()
+
+    def fake_proxy_speech(self, status=200):
+        response = mock.MagicMock()
+        response.status_code = status
+        response.content = wav_bytes()
+        session = mock.MagicMock()
+        session.post.return_value.__enter__.return_value = response
+        library = types.SimpleNamespace(auth=types.SimpleNamespace(AuthBase=object), Session=mock.MagicMock())
+        library.Session.return_value.__enter__.return_value = session
+        return library, session, response
+
+    def test_https_and_socks_proxy_synthesis_preserves_both_auth_modes(self):
+        for scheme in ("https", "socks5"):
+            for auth in ("entra", "key"):
+                with self.subTest(scheme=scheme, auth=auth), mock.patch.dict(
+                    foundry.os.environ, {foundry.KEY_ENV: SECRET}
+                ):
+                    if self.output.exists():
+                        self.output.unlink()
+                    self.configure_management()
+                    self.proxies.return_value = {"https": scheme + "://proxy.example:8080"}
+                    self.build_opener.reset_mock()
+                    library, session, _ = self.fake_proxy_speech()
+                    with mock.patch.dict(
+                        foundry.sys.modules, {"requests": library, "socks": types.ModuleType("socks")}
+                    ):
+                        code, out, err = self.invoke(self.command() if auth == "entra" else self.key_command())
+                    self.assertEqual((code, err), (0, ""))
+                    self.assertIn("Saved validated WAV", out)
+                    self.assertEqual(self.output.read_bytes(), wav_bytes())
+                    self.assertEqual(session.post.call_count, 1)
+                    kwargs = session.post.call_args.kwargs
+                    self.assertIs(kwargs["allow_redirects"], False)
+                    self.assertEqual(kwargs["timeout"], 120)
+                    self.assertEqual(json.loads(kwargs["data"])["input"], self.text)
+                    prepared = types.SimpleNamespace(headers={})
+                    kwargs["auth"](prepared)
+                    self.assertEqual(
+                        prepared.headers,
+                        {"Authorization": "Bearer " + SECRET} if auth == "entra" else {"api-key": SECRET},
+                    )
+                    self.assertNotIn(SECRET, repr(self.run.call_args_list))
+                    self.build_opener.assert_not_called()
+                    if auth == "key":
+                        self.run.assert_not_called()
+
+    def test_real_requests_proxy_key_auth_does_not_use_netrc(self):
+        try:
+            import requests
+        except ImportError:
+            self.skipTest("requests is optional")
+        session, adapter = capturing_requests_session(requests, 200, wav_bytes())
+        self.proxies.return_value = {"https": "https://proxy.example:8080"}
+        env = {
+            foundry.KEY_ENV: SECRET, "HTTPS_PROXY": "https://proxy.example:8080",
+            "REQUESTS_CA_BUNDLE": "synthetic-ca.pem",
+        }
+        with mock.patch.dict(foundry.os.environ, env, clear=True), \
+             mock.patch.object(requests, "Session", return_value=session), \
+             mock.patch.object(requests.sessions, "get_netrc_auth", return_value=("other", "secret")) as netrc:
+            code, _, err = self.invoke(self.key_command())
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(len(adapter.calls), 1)
+        request, settings = adapter.calls[0]
+        self.assertEqual(request.headers["api-key"], SECRET)
+        self.assertNotIn("Authorization", request.headers)
+        self.assertEqual(settings["proxies"]["https"], env["HTTPS_PROXY"])
+        self.assertEqual(settings["verify"], env["REQUESTS_CA_BUNDLE"])
+        netrc.assert_not_called()
+        self.assertEqual(self.output.read_bytes(), wav_bytes())
+        self.run.assert_not_called()
+
+    def test_proxy_synthesis_refuses_redirects_and_missing_dependencies_without_retry(self):
+        for auth in ("entra", "key"):
+            for status in (302, 401, 403):
+                with self.subTest(auth=auth, status=status), mock.patch.dict(
+                    foundry.os.environ, {foundry.KEY_ENV: SECRET}
+                ):
+                    self.configure_management()
+                    self.proxies.return_value = {"https": "https://proxy.example:8080"}
+                    self.build_opener.reset_mock()
+                    library, session, response = self.fake_proxy_speech(status)
+                    response.content = SECRET.encode()
+                    with mock.patch.dict(foundry.sys.modules, {"requests": library}):
+                        code, _, err = self.invoke(self.command() if auth == "entra" else self.key_command())
+                    self.assertEqual(code, 1)
+                    if status == 302:
+                        self.assertIn("redirect", err)
+                    session.post.assert_called_once()
+                    self.build_opener.assert_not_called()
+                    self.assertFalse(self.output.exists())
+
+            with self.subTest(auth=auth, missing="requests"), mock.patch.dict(
+                foundry.os.environ, {foundry.KEY_ENV: SECRET}
+            ), mock.patch.dict(foundry.sys.modules, {"requests": None}):
+                self.configure_management()
+                self.proxies.return_value = {"https": "https://proxy.example:8080"}
+                self.build_opener.reset_mock()
+                code, _, err = self.invoke(self.command() if auth == "entra" else self.key_command())
+                self.assertEqual(code, 1)
+                self.assertIn("optional requests", err)
+                self.build_opener.assert_not_called()
+                self.assertFalse(self.output.exists())
+
+    def test_proxy_speech_wav_reflecting_a_known_credential_is_never_saved(self):
+        for auth, credential in (("entra", ARM_SECRET), ("entra", SECRET), ("key", SECRET)):
+            with self.subTest(auth=auth, credential=credential), mock.patch.dict(
+                foundry.os.environ, {foundry.KEY_ENV: SECRET}
+            ):
+                self.configure_management()
+                self.proxies.return_value = {"https": "https://proxy.example:8080"}
+                library, session, response = self.fake_proxy_speech()
+                response.content = wav_with_credential(False, credential=credential, encoding="base64")
+                with mock.patch.dict(foundry.sys.modules, {"requests": library}):
+                    code, _, err = self.invoke(self.command() if auth == "entra" else self.key_command())
+                self.assertEqual(code, 1)
+                self.assertIn("credential", err)
+                session.post.assert_called_once()
+                self.assertFalse(self.output.exists())
+
+    def test_speech_honors_bypass_and_all_proxy_for_standard_transport(self):
+        with mock.patch.dict(foundry.os.environ, {foundry.KEY_ENV: SECRET}):
+            self.proxies.return_value = {"https": "https://proxy.example:8080"}
+            self.proxy_bypass.return_value = True
+            with mock.patch.dict(foundry.sys.modules, {"requests": None}):
+                code, _, err = self.invoke(self.key_command())
+            self.assertEqual((code, err), (0, ""))
+            self.output.unlink()
+            self.build_opener.reset_mock()
+            self.proxy_bypass.return_value = False
+            self.proxies.return_value = {"all": "http://proxy.example:8080"}
+            code, _, err = self.invoke(self.key_command())
+            self.assertEqual((code, err), (0, ""))
+            proxy_handler = next(
+                handler for handler in self.build_opener.call_args.args
+                if isinstance(handler, urllib.request.ProxyHandler)
+            )
+            self.assertEqual(proxy_handler.proxies["https"], "http://proxy.example:8080")
+
+    def test_speech_proxy_cannot_embed_the_active_key_or_token(self):
+        for auth, credential in (("entra", ARM_SECRET), ("entra", SECRET), ("key", SECRET)):
+            with self.subTest(auth=auth, credential=credential), mock.patch.dict(
+                foundry.os.environ, {foundry.KEY_ENV: SECRET}
+            ):
+                self.configure_management()
+                self.proxies.return_value = {"https": "http://user:" + credential + "@proxy.example"}
+                self.build_opener.reset_mock()
+                code, _, err = self.invoke(self.command() if auth == "entra" else self.key_command())
+                self.assertEqual(code, 1)
+                self.assertIn("credential", err)
+                self.assertFalse(self.output.exists())
+                self.build_opener.assert_not_called()
 
     def key_command(self, endpoint=ENDPOINT, extra=()):
         args = ["synthesize", "--auth", "key", "--deployment", DEPLOYMENT, "--voice", "alloy",
@@ -508,8 +852,42 @@ class FoundryHelper(unittest.TestCase):
                 report = json.loads(out)
                 self.assertEqual(code, 0 if present else 1)
                 self.assertEqual(report["api_key"]["present"], present)
+                self.assertEqual(report["api_key"]["environment_variable"], foundry.KEY_ENV)
                 self.assertFalse(report["azure_cli"]["required_for_key_auth"])
                 self.assert_no_requests()
+
+    def test_doctor_withholds_environment_name_when_it_contains_the_key(self):
+        credential = "SYNTHETIC_KEY_VALUE_12345"
+        encoded = base64.b64encode(credential.encode()).decode().rstrip("=")
+        for name in (credential, "PREFIX_" + credential + "_SUFFIX", "PREFIX_" + encoded):
+            with self.subTest(name_kind=len(name)), mock.patch.dict(foundry.os.environ, {name: credential}):
+                code, out, err = self.invoke(["doctor", "--auth", "key", "--api-key-env", name])
+                self.assertEqual((code, err), (0, ""))
+                report = json.loads(out)
+                self.assertTrue(report["api_key"]["present"])
+                self.assertTrue(report["api_key"]["name_withheld"])
+                self.assertIsNone(report["api_key"]["environment_variable"])
+                self.assertNotIn(credential, out + err)
+                self.assertNotIn(encoded, out + err)
+                self.assert_no_requests()
+
+    def test_doctor_does_not_echo_key_matching_other_report_metadata(self):
+        credential = "environment_variable"
+        with mock.patch.dict(foundry.os.environ, {foundry.KEY_ENV: credential}):
+            code, out, err = self.invoke(["doctor", "--auth", "key"])
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertNotIn(credential, out + err)
+        self.assert_no_requests()
+
+    def test_doctor_still_checks_presence_of_non_ascii_values_without_exposing_them(self):
+        credential = "synthetic-café-value"
+        with mock.patch.dict(foundry.os.environ, {foundry.KEY_ENV: credential}):
+            code, out, err = self.invoke(["doctor", "--auth", "key"])
+        self.assertEqual((code, err), (0, ""))
+        self.assertTrue(json.loads(out)["api_key"]["present"])
+        self.assertNotIn(credential, out + err)
+        self.assert_no_requests()
 
     def test_wrong_model_or_unsuccessful_deployment_never_requests_inference_token(self):
         for field, value in (("name", "tts"), ("version", ""), ("state", "Creating")):
@@ -519,8 +897,7 @@ class FoundryHelper(unittest.TestCase):
                     target["properties"]["provisioningState"] = value
                 else:
                     target["properties"]["model"][field] = value
-                self.run.reset_mock(side_effect=True)
-                self.run.side_effect = [completed(account()), completed(target)]
+                self.configure_management(target=target)
                 code, _, err = self.invoke(self.command())
                 self.assertEqual(code, 1)
                 self.assertIn("Setup needed", err)
@@ -540,39 +917,43 @@ class FoundryHelper(unittest.TestCase):
                 metadata = account()
                 metadata["properties"]["endpoints"]["OpenAI Language Model Instance API"] = endpoint
                 metadata["properties"]["customSubDomainName"] = "test-account"
-                self.run.reset_mock(side_effect=True)
-                self.run.side_effect = [completed(metadata)]
+                self.configure_management(metadata)
                 code, _, err = self.invoke(self.command())
                 self.assertEqual(code, 1)
                 self.assertIn("untrusted", err)
-                self.assertEqual(self.run.call_count, 1)
+                self.assertEqual(self.run.call_count, 2)
+                self.assertEqual(self.arm_request.call_count, 1)
                 self.build_opener.assert_not_called()
 
     def test_endpoint_can_be_derived_from_validated_arm_custom_subdomain(self):
         metadata = account()
         metadata["properties"].pop("endpoints")
         metadata["properties"]["customSubDomainName"] = "test-account"
-        self.run.side_effect = [completed(metadata), completed(deployment())]
+        self.configure_management(metadata)
         code, out, _ = self.invoke(self.command("check"))
         self.assertEqual(code, 0)
-        self.assertTrue(json.loads(out)["account"]["endpoint_validated"])
+        self.assertEqual(json.loads(out)["account"]["endpoint"], ENDPOINT)
         self.assertEqual(foundry.openai_endpoint(metadata["properties"]), ENDPOINT)
         self.build_opener.assert_not_called()
 
     def test_malformed_account_ids_and_wrong_returned_resource_fail_closed(self):
         for bad_id in (ACCOUNT + "/deployments/other", ACCOUNT + "?x=y",
-                       ACCOUNT.replace(SUBSCRIPTION, "not-a-uuid"), "https://evil.example"):
+                       ACCOUNT.replace(SUBSCRIPTION, "not-a-uuid"),
+                       ACCOUNT.replace("resourceGroups/test-rg", "resourceGroups/."),
+                       ACCOUNT.replace("resourceGroups/test-rg", "resourceGroups/.."),
+                       "https://evil.example"):
             with self.subTest(account=bad_id):
                 code, _, _ = self.invoke(self.command("check", extra=("--account-id", bad_id)))
                 self.assertEqual(code, 1)
                 self.assert_no_requests()
         metadata = account()
         metadata["id"] = ACCOUNT + "-other"
-        self.run.side_effect = [completed(metadata)]
+        self.configure_management(metadata)
         code, _, err = self.invoke(self.command())
         self.assertEqual(code, 1)
         self.assertIn("different", err)
-        self.assertEqual(self.run.call_count, 1)
+        self.assertEqual(self.run.call_count, 2)
+        self.assertEqual(self.arm_request.call_count, 1)
         self.build_opener.assert_not_called()
 
     def test_token_failures_never_expose_captured_output_or_exception_text(self):
@@ -581,11 +962,12 @@ class FoundryHelper(unittest.TestCase):
             subprocess.CalledProcessError(1, ["az", SECRET], output=SECRET, stderr=SECRET),
             subprocess.TimeoutExpired(["az", SECRET], 90, output=SECRET, stderr=SECRET),
             completed(stdout=""),
-            completed(stdout=SECRET + "\ninvalid-header"),
+            token(SECRET + "\ninvalid-header"),
         ]
         for error in errors:
             with self.subTest(error=type(error).__name__):
-                self.run.side_effect = [completed(account()), completed(deployment()), error]
+                self.configure_management()
+                self.run.side_effect = [completed(context()), token(ARM_SECRET), error]
                 code, _, err = self.invoke(self.command())
                 self.assertEqual(code, 1)
                 self.assertIn("az login", err)
@@ -594,7 +976,7 @@ class FoundryHelper(unittest.TestCase):
 
     def test_entra_failure_never_falls_back_to_available_key(self):
         self.run.side_effect = [
-            completed(account()), completed(deployment()), completed(code=1, stdout=SECRET)
+            completed(context()), token(ARM_SECRET), completed(code=1, stdout=SECRET)
         ]
         with mock.patch.dict(foundry.os.environ, {foundry.KEY_ENV: SECRET}):
             code, out, err = self.invoke(self.command())
@@ -608,10 +990,7 @@ class FoundryHelper(unittest.TestCase):
     def test_entra_http_auth_failure_never_falls_back_to_available_key(self):
         for status in (401, 403):
             with self.subTest(status=status), mock.patch.dict(foundry.os.environ, {foundry.KEY_ENV: SECRET}):
-                self.run.reset_mock(side_effect=True)
-                self.run.side_effect = [
-                    completed(account()), completed(deployment()), completed(stdout=SECRET)
-                ]
+                self.configure_management()
                 self.build_opener.reset_mock()
                 self.build_opener.return_value.open.side_effect = urllib.error.HTTPError(
                     ENDPOINT, status, SECRET, {}, io.BytesIO(SECRET.encode())
@@ -636,10 +1015,7 @@ class FoundryHelper(unittest.TestCase):
                             self.output.unlink()
                         data = wav_with_credential(in_samples, encoding=encoding)
                         self.assertGreater(foundry.validate_wav(data), 0)
-                        self.run.reset_mock(side_effect=True)
-                        self.run.side_effect = [
-                            completed(account()), completed(deployment()), completed(stdout=SECRET)
-                        ]
+                        self.configure_management()
                         self.build_opener.reset_mock()
                         self.response.read.return_value = data
                         args = self.command() if auth == "entra" else self.key_command()
@@ -677,10 +1053,7 @@ class FoundryHelper(unittest.TestCase):
                     self.text_file.write_text("Exact text with " + value, encoding="utf-8")
                     if self.output.exists():
                         self.output.unlink()
-                    self.run.reset_mock(side_effect=True)
-                    self.run.side_effect = [
-                        completed(account()), completed(deployment()), completed(stdout=SECRET)
-                    ]
+                    self.configure_management()
                     self.build_opener.reset_mock()
                     args = self.command() if auth == "entra" else self.key_command()
                     code, _, err = self.invoke(args)
@@ -695,10 +1068,7 @@ class FoundryHelper(unittest.TestCase):
         self.output = self.folder / (SECRET + ".wav")
         for auth in ("entra", "key"):
             with self.subTest(auth=auth), mock.patch.dict(foundry.os.environ, {foundry.KEY_ENV: SECRET}):
-                self.run.reset_mock(side_effect=True)
-                self.run.side_effect = [
-                    completed(account()), completed(deployment()), completed(stdout=SECRET)
-                ]
+                self.configure_management()
                 self.build_opener.reset_mock()
                 args = self.command() if auth == "entra" else self.key_command()
                 code, _, err = self.invoke(args)
@@ -709,7 +1079,7 @@ class FoundryHelper(unittest.TestCase):
 
     def test_unexpected_cli_and_http_exceptions_do_not_expose_credentials(self):
         self.run.side_effect = [
-            completed(account()), completed(deployment()), RuntimeError(SECRET)
+            completed(context()), token(ARM_SECRET), RuntimeError(SECRET)
         ]
         code, _, err = self.invoke(self.command())
         self.assertEqual(code, 1)
@@ -719,10 +1089,7 @@ class FoundryHelper(unittest.TestCase):
 
         for auth in ("entra", "key"):
             with self.subTest(auth=auth), mock.patch.dict(foundry.os.environ, {foundry.KEY_ENV: SECRET}):
-                self.run.reset_mock(side_effect=True)
-                self.run.side_effect = [
-                    completed(account()), completed(deployment()), completed(stdout=SECRET)
-                ]
+                self.configure_management()
                 self.build_opener.reset_mock(side_effect=True)
                 self.build_opener.return_value.open.side_effect = RuntimeError(SECRET)
                 args = self.command() if auth == "entra" else self.key_command()
@@ -751,9 +1118,7 @@ class FoundryHelper(unittest.TestCase):
         for status, hint in ((401, "audience"), (403, "role"), (404, "deployment"),
                              (429, "quota"), (500, "availability"), (302, "redirect")):
             with self.subTest(status=status):
-                self.run.side_effect = [
-                    completed(account()), completed(deployment()), completed(stdout=SECRET)
-                ]
+                self.configure_management()
                 self.build_opener.return_value.open.reset_mock()
                 body = io.BytesIO(SECRET.encode())
                 body.read = mock.Mock(wraps=body.read)
@@ -767,7 +1132,7 @@ class FoundryHelper(unittest.TestCase):
                 self.assertTrue(body.closed)
                 self.build_opener.return_value.open.assert_called_once()
                 self.assertFalse(self.output.exists())
-        self.run.side_effect = [completed(account()), completed(deployment()), completed(stdout=SECRET)]
+        self.configure_management()
         self.build_opener.return_value.open.side_effect = urllib.error.URLError(SECRET)
         code, _, err = self.invoke(self.command())
         self.assertEqual(code, 1)
@@ -795,9 +1160,7 @@ class FoundryHelper(unittest.TestCase):
         for data in (SECRET.encode(), b"RIFFxxxxWAVE", buffer.getvalue(),
                      wav_bytes()[:-2], partial, oversized_chunk):
             with self.subTest(length=len(data)):
-                self.run.side_effect = [
-                    completed(account()), completed(deployment()), completed(stdout=SECRET)
-                ]
+                self.configure_management()
                 self.response.read.return_value = data
                 code, _, err = self.invoke(self.command())
                 self.assertEqual(code, 1)
@@ -821,10 +1184,7 @@ class FoundryHelper(unittest.TestCase):
             with self.subTest(failure=failure):
                 if self.output.exists():
                     self.output.unlink()
-                self.run.reset_mock(side_effect=True)
-                self.run.side_effect = [
-                    completed(account()), completed(deployment()), completed(stdout=SECRET)
-                ]
+                self.configure_management()
 
                 def open_with_failure(path, *args, **kwargs):
                     handle = original_open(path, *args, **kwargs)
@@ -858,6 +1218,213 @@ class FoundryHelper(unittest.TestCase):
                         code, _, _ = self.invoke(self.command())
                         self.assertEqual(code, 1)
                 self.assertFalse(self.output.exists())
+
+
+class ArmTransport(unittest.TestCase):
+    def setUp(self):
+        mock.patch.dict(foundry.os.environ, {}, clear=True).start()
+        self.proxies = mock.patch.object(foundry.urllib.request, "getproxies", return_value={}).start()
+        self.bypass = mock.patch.object(foundry.urllib.request, "proxy_bypass", return_value=False).start()
+        self.context = mock.patch.object(foundry.ssl, "create_default_context", return_value=mock.sentinel.tls).start()
+        self.build = mock.patch.object(foundry.urllib.request, "build_opener").start()
+        self.addCleanup(mock.patch.stopall)
+        self.response = self.build.return_value.open.return_value.__enter__.return_value
+        self.response.status = 200
+        self.response.read.return_value = b'{"ok": true}'
+        self.url = foundry.ARM_ORIGIN + ACCOUNT + "?api-version=2024-10-01"
+
+    def request(self, url=None):
+        return foundry.arm_request(url or self.url, ARM_SECRET, "Management read failed.")
+
+    def test_direct_get_uses_fixed_origin_bearer_and_redirect_guard(self):
+        self.assertEqual(self.request(), b'{"ok": true}')
+        self.context.assert_called_once_with(cafile=None)
+        request = self.build.return_value.open.call_args.args[0]
+        self.assertEqual((request.full_url, request.get_method()), (self.url, "GET"))
+        self.assertEqual(request.get_header("Authorization"), "Bearer " + ARM_SECRET)
+        self.assertEqual(request.get_header("Accept"), "application/json")
+        self.assertEqual(self.build.return_value.open.call_args.kwargs["timeout"], 90)
+        handlers = self.build.call_args.args
+        self.assertTrue(any(isinstance(handler, foundry.NoRedirect) for handler in handlers))
+        self.assertTrue(any(isinstance(handler, urllib.request.HTTPSHandler) for handler in handlers))
+
+    def test_wrong_origins_and_proxy_schemes_never_send_a_token(self):
+        urls = [
+            "http://management.azure.com/resource",
+            "https://management.azure.com.evil.example/resource",
+            "https://management.azure.com@evil.example/resource",
+            "https://management.azure.com:443/resource",
+            "https://management.azure.com/resource#fragment",
+        ]
+        for url in urls:
+            with self.subTest(url=url), self.assertRaises(foundry.FoundryError):
+                self.request(url)
+        self.proxies.assert_not_called()
+        self.build.assert_not_called()
+
+        self.proxies.return_value = {"https": "file://evil.example"}
+        with self.assertRaisesRegex(foundry.FoundryError, "Unsupported proxy"):
+            self.request()
+        self.build.assert_not_called()
+
+    def test_http_proxy_and_custom_ca_use_verified_tls(self):
+        self.proxies.return_value = {"https": "proxy.example:8080"}
+        for variable, is_directory in (("REQUESTS_CA_BUNDLE", False), ("CURL_CA_BUNDLE", True)):
+            with self.subTest(variable=variable), mock.patch.dict(
+                foundry.os.environ, {variable: "test-ca-bundle"}, clear=True
+            ), mock.patch.object(foundry.os.path, "isdir", return_value=is_directory):
+                self.context.reset_mock()
+                self.build.reset_mock()
+                self.assertEqual(self.request(), b'{"ok": true}')
+                expected = {"capath" if is_directory else "cafile": "test-ca-bundle"}
+                self.context.assert_called_once_with(**expected)
+                proxy_handler = next(
+                    handler for handler in self.build.call_args.args
+                    if isinstance(handler, urllib.request.ProxyHandler)
+                )
+                self.assertEqual(proxy_handler.proxies["https"], "http://proxy.example:8080")
+                https_handler = next(
+                    handler for handler in self.build.call_args.args
+                    if isinstance(handler, urllib.request.HTTPSHandler)
+                )
+                self.assertIs(https_handler._context, mock.sentinel.tls)
+
+    def test_proxy_containing_active_credential_is_never_used(self):
+        self.proxies.return_value = {"https": "http://user:" + ARM_SECRET + "@proxy.example"}
+        with self.assertRaises(foundry.FoundryError) as error:
+            self.request()
+        self.assertNotIn(ARM_SECRET, str(error.exception))
+        self.build.assert_not_called()
+
+    def test_all_proxy_is_used_for_an_https_management_request(self):
+        self.proxies.return_value = {"all": "http://proxy.example:8080"}
+        self.assertEqual(self.request(), b'{"ok": true}')
+        proxy_handler = next(
+            handler for handler in self.build.call_args.args
+            if isinstance(handler, urllib.request.ProxyHandler)
+        )
+        self.assertEqual(proxy_handler.proxies["https"], "http://proxy.example:8080")
+
+    def fake_requests(self, status=200):
+        response = mock.MagicMock()
+        response.status_code = status
+        response.content = b'{"ok": true}'
+        session = mock.MagicMock()
+        session.get.return_value.__enter__.return_value = response
+        library = types.SimpleNamespace(auth=types.SimpleNamespace(AuthBase=object), Session=mock.MagicMock())
+        library.Session.return_value.__enter__.return_value = session
+        return library, session, response
+
+    def test_https_and_socks_proxies_never_use_plain_urllib_tunneling(self):
+        for scheme in ("https", "socks5", "socks5h"):
+            with self.subTest(scheme=scheme):
+                self.proxies.return_value = {"https": scheme + "://proxy.example:8080"}
+                library, session, _ = self.fake_requests()
+                with mock.patch.dict(foundry.sys.modules, {"requests": library, "socks": types.ModuleType("socks")}):
+                    self.assertEqual(self.request(), b'{"ok": true}')
+                kwargs = session.get.call_args.kwargs
+                self.assertEqual(session.get.call_args.args, (self.url,))
+                self.assertEqual(kwargs["timeout"], 90)
+                self.assertIs(kwargs["allow_redirects"], False)
+                prepared = types.SimpleNamespace(headers={})
+                self.assertIs(kwargs["auth"](prepared), prepared)
+                self.assertEqual(prepared.headers["Authorization"], "Bearer " + ARM_SECRET)
+                self.build.assert_not_called()
+
+    def test_no_proxy_bypasses_the_https_proxy_path(self):
+        self.proxies.return_value = {"https": "https://proxy.example:8080"}
+        self.bypass.return_value = True
+        with mock.patch.dict(foundry.sys.modules, {"requests": None}):
+            self.assertEqual(self.request(), b'{"ok": true}')
+        self.bypass.assert_called_once_with("management.azure.com")
+        self.build.assert_called_once()
+
+    def test_missing_optional_proxy_transport_fails_closed(self):
+        self.proxies.return_value = {"https": "https://proxy.example:8080"}
+        with mock.patch.dict(foundry.sys.modules, {"requests": None}):
+            with self.assertRaises(foundry.FoundryError) as error:
+                self.request()
+        self.assertIn("optional requests", str(error.exception))
+        self.assertNotIn(ARM_SECRET, str(error.exception))
+        self.build.assert_not_called()
+
+    def test_missing_socks_dependency_fails_closed(self):
+        self.proxies.return_value = {"https": "socks5://proxy.example:8080"}
+        library, session, _ = self.fake_requests()
+        with mock.patch.dict(foundry.sys.modules, {"requests": library, "socks": None}):
+            with self.assertRaises(foundry.FoundryError) as error:
+                self.request()
+        self.assertIn("SOCKS dependencies", str(error.exception))
+        self.assertNotIn(ARM_SECRET, str(error.exception))
+        session.get.assert_not_called()
+        self.build.assert_not_called()
+
+    def test_https_proxy_refuses_redirect_and_sanitizes_errors(self):
+        self.proxies.return_value = {"https": "https://proxy.example:8080"}
+        for status in (301, 302, 307, 308, 401, 500):
+            with self.subTest(status=status):
+                library, session, _ = self.fake_requests(status)
+                with mock.patch.dict(foundry.sys.modules, {"requests": library}):
+                    with self.assertRaises(foundry.FoundryError) as error:
+                        self.request()
+                self.assertNotIn(ARM_SECRET, str(error.exception))
+                if status < 400:
+                    self.assertIn("redirect", str(error.exception))
+                session.get.assert_called_once()
+                self.build.assert_not_called()
+
+        library, session, _ = self.fake_requests()
+        session.get.side_effect = RuntimeError(ARM_SECRET)
+        with mock.patch.dict(foundry.sys.modules, {"requests": library}):
+            with self.assertRaises(foundry.FoundryError) as error:
+                self.request()
+        self.assertNotIn(ARM_SECRET, str(error.exception))
+
+    def test_real_requests_uses_proxy_ca_and_does_not_follow_redirects(self):
+        try:
+            import requests
+        except ImportError:
+            self.skipTest("requests is optional")
+        self.proxies.return_value = {"https": "https://proxy.example:8080"}
+        env = {"HTTPS_PROXY": "https://proxy.example:8080", "REQUESTS_CA_BUNDLE": "synthetic-ca.pem"}
+        for status in (200, 302):
+            with self.subTest(status=status):
+                session, adapter = capturing_requests_session(requests, status, b'{"ok": true}')
+                with mock.patch.dict(foundry.os.environ, env, clear=True), \
+                     mock.patch.object(requests, "Session", return_value=session), \
+                     mock.patch.object(requests.sessions, "get_netrc_auth", return_value=("other", "secret")) as netrc:
+                    if status == 200:
+                        self.assertEqual(self.request(), b'{"ok": true}')
+                    else:
+                        with self.assertRaisesRegex(foundry.FoundryError, "redirect"):
+                            self.request()
+                self.assertEqual(len(adapter.calls), 1)
+                request, settings = adapter.calls[0]
+                self.assertEqual(request.headers["Authorization"], "Bearer " + ARM_SECRET)
+                self.assertEqual(settings["proxies"]["https"], env["HTTPS_PROXY"])
+                self.assertEqual(settings["verify"], env["REQUESTS_CA_BUNDLE"])
+                if status == 200:
+                    netrc.assert_not_called()
+
+    def test_urllib_redirects_and_http_errors_are_not_followed_or_echoed(self):
+        for status in (301, 302, 303, 307, 308, 401, 500):
+            with self.subTest(status=status):
+                body = io.BytesIO(ARM_SECRET.encode())
+                body.read = mock.Mock(wraps=body.read)
+                self.build.return_value.open.side_effect = urllib.error.HTTPError(
+                    self.url, status, ARM_SECRET, {"Location": "https://evil.example"}, body
+                )
+                with self.assertRaises(foundry.FoundryError) as error:
+                    self.request()
+                self.assertNotIn(ARM_SECRET, str(error.exception))
+                if status < 400:
+                    self.assertIn("redirect", str(error.exception))
+                body.read.assert_not_called()
+                self.assertTrue(body.closed)
+        self.build.return_value.open.side_effect = None
+        self.response.status = 302
+        with self.assertRaisesRegex(foundry.FoundryError, "redirect"):
+            self.request()
 
 
 if __name__ == "__main__":
