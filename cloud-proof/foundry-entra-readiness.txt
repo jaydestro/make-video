@@ -1,0 +1,23 @@
+Read-only Copilot cloud worker readiness
+
+azure_cli_present=true
+azure_cli_session_checked=false
+azure_connector_exposed=false
+github_oidc_request_url_present=false
+github_oidc_request_token_present=false
+default_branch_setup_workflow_checked=false
+task_branch_setup_workflow_present=false
+approved_azure_connection_verified=false
+foundry_inference_blocked=true
+
+The CLI session is unverified, not known to be absent: checking it would
+read local account state and may write CLI state. The default-branch workflow
+is unverified because its ref is not available locally. No Azure target or
+workload identity was approved for this job.
+
+Operator next step: approve the exact model and Azure resource, then configure
+a dedicated Entra workload identity with GitHub OIDC federation matching the
+worker's subject and audience, resource-scoped inference permissions, and
+necessary network access. Expose OIDC to the worker and provide the approved
+target context. Do not use keys or a personal CLI cache. A separate greeting
+approval is needed before testing inference.
