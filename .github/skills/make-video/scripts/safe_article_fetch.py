@@ -1,0 +1,334 @@
+#!/usr/bin/env python3
+"""Fetch public HTTPS article text with a pinned address and a bounded deadline."""
+
+import argparse
+import http.client
+import ipaddress
+import json
+import queue
+import re
+import socket
+import ssl
+import sys
+import threading
+import time
+from html.parser import HTMLParser
+from urllib.parse import quote, urljoin, urlsplit, urlunsplit
+
+TIME_LIMIT = 30
+MAX_BODY = 5 * 1024 * 1024
+MAX_REDIRECTS = 5
+REDIRECTS = {301, 302, 303, 307, 308}
+NAT64 = ipaddress.ip_network("64:ff9b::/96")
+NAT64_LOCAL = ipaddress.ip_network("64:ff9b:1::/48")
+CGNAT = ipaddress.ip_network("100.64.0.0/10")
+
+
+class FetchError(Exception):
+    pass
+
+
+def remaining(deadline):
+    seconds = deadline - time.monotonic()
+    if seconds <= 0:
+        raise FetchError("The 30-second fetch deadline expired.")
+    return seconds
+
+
+def parse_url(url):
+    if not isinstance(url, str) or not url or re.search(r"[\x00-\x20\x7f\\]", url) or "#" in url:
+        raise FetchError("Invalid URL: whitespace, controls, backslashes and fragments are not allowed.")
+    try:
+        parts = urlsplit(url)
+        if parts.scheme.lower() != "https" or not parts.netloc or not parts.hostname:
+            raise FetchError("URL must be an absolute public HTTPS URL.")
+        if parts.username is not None or parts.password is not None or "@" in parts.netloc:
+            raise FetchError("URL credentials are not allowed.")
+        if parts.netloc.endswith(":") or (
+            parts.netloc.startswith("[") and not re.fullmatch(r"\[[^]]+\](?::[0-9]+)?", parts.netloc)
+        ):
+            raise FetchError("Invalid URL authority.")
+        if parts.port not in (None, 443):
+            raise FetchError("Only HTTPS port 443 is allowed.")
+        host = parts.hostname.encode("idna").decode("ascii").lower()
+        if "%" in host:
+            raise FetchError("Scoped or escaped hostnames are not allowed.")
+        try:
+            ip = ipaddress.ip_address(host)
+        except ValueError:
+            if len(host) > 253 or not all(
+                re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                for label in host.rstrip(".").split(".")
+            ):
+                raise FetchError("Invalid hostname.")
+            authority = host
+        else:
+            authority = f"[{host}]" if ip.version == 6 else host
+        path = quote(parts.path or "/", safe="/%:@!$&'()*+,;=-._~")
+        query = quote(parts.query, safe="/%?:@!$&'()*+,;=-._~")
+        target = path + ("?" + query if query else "")
+        return urlunsplit(("https", authority, path, query, "")), host, authority, target
+    except (ValueError, UnicodeError) as exc:
+        raise FetchError(f"Invalid URL: {exc}") from exc
+
+
+def validate_ip(address):
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError as exc:
+        raise FetchError(f"DNS returned an invalid IP address: {address}") from exc
+    if isinstance(ip, ipaddress.IPv4Address):
+        if ip in CGNAT:
+            raise FetchError(f"DNS returned a non-public address: {ip}")
+    else:
+        if ip in NAT64_LOCAL:
+            raise FetchError(f"DNS returned a non-public address: {ip}")
+        embedded = ip.ipv4_mapped or ip.sixtofour
+        if ip in NAT64:
+            embedded = ipaddress.IPv4Address(int(ip) & 0xffffffff)
+        if embedded is not None:
+            validate_ip(str(embedded))
+    if not ip.is_global or ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+        raise FetchError(f"DNS returned a non-public address: {ip}")
+    return ip
+
+
+def resolve(host, deadline):
+    result = queue.Queue(maxsize=1)
+
+    def lookup():
+        try:
+            result.put((socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM), None))
+        except OSError as exc:
+            result.put((None, exc))
+
+    threading.Thread(target=lookup, daemon=True).start()
+    try:
+        records, error = result.get(timeout=remaining(deadline))
+    except queue.Empty as exc:
+        raise FetchError("DNS exceeded the 30-second fetch deadline.") from exc
+    remaining(deadline)
+    if error:
+        raise FetchError(f"DNS lookup failed for {host}: {error}") from error
+    addresses = []
+    for family, socktype, proto, _, sockaddr in records:
+        if family not in (socket.AF_INET, socket.AF_INET6) or socktype != socket.SOCK_STREAM:
+            raise FetchError("DNS returned an unsupported address type.")
+        if sockaddr[1] != 443 or (family == socket.AF_INET6 and sockaddr[3] != 0):
+            raise FetchError("DNS returned an invalid destination.")
+        ip = validate_ip(sockaddr[0])
+        if (family == socket.AF_INET) != (ip.version == 4):
+            raise FetchError("DNS returned an inconsistent address family.")
+        addresses.append((family, socktype, proto, sockaddr))
+    if not addresses:
+        raise FetchError(f"DNS returned no addresses for {host}.")
+    return addresses
+
+
+class ArticleParser(HTMLParser):
+    BLOCKS = {"p", "div", "section", "article", "h1", "h2", "h3", "h4", "h5", "h6",
+              "li", "br", "tr", "blockquote", "pre"}
+    SKIP = {"script", "style", "noscript", "svg", "template", "nav", "footer", "header"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.skipped = []
+        self.in_article = 0
+        self.article_seen = False
+        self.in_title = False
+        self.title = []
+        self.all_text = []
+        self.article_text = []
+
+    def handle_starttag(self, tag, attrs):
+        if self.skipped:
+            if tag in self.SKIP:
+                self.skipped.append(tag)
+            return
+        if tag in self.SKIP:
+            self.skipped.append(tag)
+            return
+        if tag == "title":
+            self.in_title = True
+        if tag == "article":
+            self.article_seen = True
+            self.in_article += 1
+        if tag in self.BLOCKS:
+            self.add("\n")
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        if tag in self.SKIP:
+            self.handle_endtag(tag)
+
+    def handle_endtag(self, tag):
+        if self.skipped:
+            if tag == self.skipped[-1]:
+                self.skipped.pop()
+            return
+        if tag in self.BLOCKS:
+            self.add("\n")
+        if tag == "article" and self.in_article:
+            self.in_article -= 1
+        if tag == "title":
+            self.in_title = False
+
+    def add(self, data):
+        if self.in_title:
+            self.title.append(data)
+        else:
+            self.all_text.append(data)
+            if self.in_article:
+                self.article_text.append(data)
+
+    def handle_data(self, data):
+        if not self.skipped:
+            self.add(data)
+
+    def text(self):
+        body = self.article_text if self.article_seen else self.all_text
+        chunks = [" ".join(line.split()) for line in "".join(body).splitlines()]
+        title = " ".join("".join(self.title).split())
+        text = "\n".join(filter(None, chunks))
+        return "\n".join(filter(None, (title, text)))
+
+
+def extract(body, content_type):
+    media_type = content_type.split(";", 1)[0].strip().lower()
+    if media_type not in ("text/html", "application/xhtml+xml", "text/plain"):
+        raise FetchError(f"Unsupported article content type: {media_type or '(missing)'}.")
+    match = re.search(r"(?:^|;)\s*charset\s*=\s*[\"']?([^;\"'\s]+)", content_type, re.I)
+    charset = match.group(1) if match else "utf-8"
+    try:
+        decoded = body.decode(charset, errors="strict")
+    except (LookupError, UnicodeError) as exc:
+        raise FetchError(f"Cannot decode article as {charset}: {exc}") from exc
+    if media_type == "text/plain":
+        text = decoded.strip()
+    else:
+        parser = ArticleParser()
+        parser.feed(decoded)
+        parser.close()
+        text = parser.text()
+    if not text:
+        raise FetchError("The article contains no readable text.")
+    return text
+
+
+def request(url, deadline, active):
+    final_url, host, authority, target = parse_url(url)
+    addresses = resolve(host, deadline)
+    family, socktype, proto, sockaddr = addresses[0]
+    raw = socket.socket(family, socktype, proto)
+    active[0] = raw
+    try:
+        raw.settimeout(remaining(deadline))
+        raw.connect(sockaddr)
+        raw.settimeout(remaining(deadline))
+        context = ssl.create_default_context()
+        raw.settimeout(remaining(deadline))
+        tls = context.wrap_socket(raw, server_hostname=host)
+        active[0] = tls
+        tls.settimeout(remaining(deadline))
+        request_bytes = (
+            f"GET {target} HTTP/1.1\r\nHost: {authority}\r\n"
+            "Accept: text/html, application/xhtml+xml, text/plain\r\n"
+            "Accept-Encoding: identity\r\nConnection: close\r\n\r\n"
+        ).encode("ascii")
+        tls.sendall(request_bytes)
+        tls.settimeout(remaining(deadline))
+        response = http.client.HTTPResponse(tls)
+        response.begin()
+        remaining(deadline)
+        if response.status in REDIRECTS:
+            location = response.getheader("Location")
+            if not location:
+                raise FetchError("Redirect response has no Location header.")
+            return final_url, location, None
+        if response.status != 200:
+            raise FetchError(f"Article server returned HTTP {response.status}.")
+        encoding = response.getheader("Content-Encoding", "identity").strip().lower()
+        if encoding != "identity":
+            raise FetchError(f"Encoded responses are not allowed: {encoding}.")
+        length = response.getheader("Content-Length")
+        if length is not None:
+            if not length.isascii() or not length.isdigit():
+                raise FetchError("Invalid Content-Length.")
+            if len(length) > 20:
+                raise FetchError("Invalid Content-Length.")
+            if int(length) > MAX_BODY:
+                raise FetchError("Article exceeds the 5 MiB response limit.")
+        chunks = []
+        size = 0
+        while True:
+            tls.settimeout(remaining(deadline))
+            chunk = response.read1(min(65536, MAX_BODY + 1 - size))
+            remaining(deadline)
+            if not chunk:
+                break
+            size += len(chunk)
+            if size > MAX_BODY:
+                raise FetchError("Article exceeds the 5 MiB response limit.")
+            chunks.append(chunk)
+        if length is not None and size != int(length):
+            raise FetchError("Article response was truncated.")
+        return final_url, None, extract(b"".join(chunks), response.getheader("Content-Type", ""))
+    except (OSError, ssl.SSLError, http.client.HTTPException) as exc:
+        raise FetchError(f"HTTPS request failed for {host}: {exc}") from exc
+    finally:
+        if active[0] is not None:
+            active[0].close()
+            active[0] = None
+
+
+def fetch(url, timeout=TIME_LIMIT):
+    deadline = time.monotonic() + timeout
+    active = [None]
+    result = queue.Queue(maxsize=1)
+
+    def run():
+        try:
+            current = url
+            for hop in range(MAX_REDIRECTS + 1):
+                final_url, location, text = request(current, deadline, active)
+                if location is None:
+                    result.put(({"final_url": final_url, "text": text}, None))
+                    return
+                if hop == MAX_REDIRECTS:
+                    raise FetchError("Too many redirects (maximum 5).")
+                if re.search(r"[\x00-\x20\x7f\\]", location) or "#" in location:
+                    raise FetchError("Invalid redirect Location.")
+                current = urljoin(final_url, location)
+            raise FetchError("Too many redirects.")
+        except FetchError as exc:
+            result.put((None, exc))
+
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    try:
+        value, error = result.get(timeout=remaining(deadline))
+    except queue.Empty as exc:
+        if active[0] is not None:
+            active[0].close()
+        raise FetchError("The 30-second fetch deadline expired.") from exc
+    if error:
+        raise error
+    remaining(deadline)
+    return value
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("url", help="Public HTTPS article URL (passed as data)")
+    args = parser.parse_args(argv)
+    try:
+        result = fetch(args.url)
+    except FetchError as exc:
+        print(f"Article fetch failed: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
