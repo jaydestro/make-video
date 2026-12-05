@@ -74,8 +74,43 @@ def subscription_from_id(account_id):
     return match.group(1)
 
 
+def credential_executable(name):
+    if os.name != "nt":
+        return shutil.which(name)
+    if name not in ("az", "curl"):
+        raise ValueError("Unsupported credential executable.")
+    try:
+        cwd = Path.cwd().resolve(strict=True)
+    except (OSError, RuntimeError):
+        return None
+    if name == "curl":
+        suffixes = [".exe"]
+    else:
+        allowed = {".com", ".exe", ".bat", ".cmd"}
+        suffixes = [suffix.lower() for suffix in
+                    (os.environ.get("PATHEXT") or ".COM;.EXE;.BAT;.CMD").split(os.pathsep)
+                    if suffix.lower() in allowed]
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        if len(entry) >= 2 and entry[0] == entry[-1] == '"':
+            entry = entry[1:-1]
+        if not entry or not Path(entry).is_absolute():
+            continue
+        try:
+            directory = Path(entry).resolve(strict=True)
+            if not directory.is_dir() or directory == cwd:
+                continue
+            for suffix in suffixes:
+                candidate = directory / (name + suffix)
+                if candidate.is_file() and os.access(candidate, os.X_OK):
+                    executable = candidate.resolve(strict=True)
+                    return str(executable)
+        except (OSError, RuntimeError, ValueError):
+            continue
+    return None
+
+
 def run_az(arguments, failure):
-    executable = shutil.which("az")
+    executable = credential_executable("az")
     if not executable:
         raise FoundryError(
             "Setup needed: Azure CLI is missing. Refer installation and authentication "
@@ -211,10 +246,11 @@ def _curl_arm_get(url, credential, failure, proxy, scheme, dependency):
     if (bundle and os.path.isdir(bundle)) or (not bundle and os.environ.get("SSL_CERT_DIR")):
         raise FoundryError("The curl fallback requires a CA bundle file, not a CA directory.")
     bundle_config = _curl_config_value(bundle) if bundle else None
-    executable = shutil.which("curl")
+    executable = credential_executable("curl")
     if not executable:
         raise FoundryError(f"{dependency} A compatible curl is unavailable.")
-    executable = str(Path(executable).resolve())
+    if os.name != "nt":
+        executable = str(Path(executable).resolve())
     if os.name == "nt" and Path(executable).suffix.lower() != ".exe":
         raise FoundryError("A native curl executable is required; no management request was made.")
     allowed = {
@@ -524,7 +560,7 @@ def doctor(render_tools=False, auth="entra", key_env=KEY_ENV, known_markers=None
         "python": {"version": sys.version.split()[0], "minimum": "3.10",
                    "supported": sys.version_info >= (3, 10)},
         "auth": auth,
-        "azure_cli": {"available": bool(shutil.which("az"))},
+        "azure_cli": {"available": bool(credential_executable("az"))},
     }
     cli = report["azure_cli"]
     markers = set()

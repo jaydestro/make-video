@@ -204,6 +204,7 @@ class FoundryHelper(unittest.TestCase):
         self.text_file.write_bytes(self.text.encode("utf-8"))
         self.output = self.folder / "speech.wav"
         self.which = mock.patch.object(foundry.shutil, "which", return_value="az").start()
+        mock.patch.object(foundry, "credential_executable", side_effect=lambda name: foundry.shutil.which(name)).start()
         self.run = mock.patch.object(foundry.subprocess, "run").start()
         self.build_opener = mock.patch.object(foundry.urllib.request, "build_opener").start()
         self.proxies = mock.patch.object(foundry.urllib.request, "getproxies", return_value={}).start()
@@ -1520,6 +1521,7 @@ class ArmTransport(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.workspace_root)
         mock.patch.dict(foundry.os.environ, {}, clear=True).start()
         mock.patch.object(foundry.tempfile, "tempdir", str(self.workspace_root)).start()
+        mock.patch.object(foundry, "credential_executable", side_effect=lambda name: foundry.shutil.which(name)).start()
         self.proxies = mock.patch.object(foundry.urllib.request, "getproxies", return_value={}).start()
         self.bypass = mock.patch.object(foundry.urllib.request, "proxy_bypass", return_value=False).start()
         self.context = mock.patch.object(foundry.ssl, "create_default_context", return_value=mock.sentinel.tls).start()
@@ -2010,6 +2012,143 @@ class ArmTransport(unittest.TestCase):
         self.response.status = 302
         with self.assertRaisesRegex(foundry.FoundryError, "redirect"):
             self.request()
+
+
+class ExecutableDiscovery(unittest.TestCase):
+    def test_non_windows_keeps_existing_which_behavior(self):
+        with mock.patch.object(foundry.os, "name", "posix"), \
+             mock.patch.object(foundry.shutil, "which", return_value="/usr/bin/az") as which:
+            self.assertEqual(foundry.credential_executable("az"), "/usr/bin/az")
+        which.assert_called_once_with("az")
+
+
+@unittest.skipUnless(os.name == "nt", "Windows executable discovery")
+class WindowsExecutableDiscovery(unittest.TestCase):
+    def setUp(self):
+        self.root = ROOT / "out" / ("executable-search-" + uuid.uuid4().hex)
+        self.project = self.root / "project"
+        self.cwd = self.project / "nested"
+        self.project_tools = self.project / ".venv" / "Scripts"
+        self.first = self.root / "first"
+        self.second = self.root / "second"
+        self.scratch = self.root / "scratch"
+        for directory in (self.cwd, self.project_tools, self.first, self.second, self.scratch):
+            directory.mkdir(parents=True)
+        (self.project / ".git").mkdir()
+        for directory in (self.cwd, self.project_tools, self.first, self.second):
+            for name in ("az.cmd", "curl.exe"):
+                (directory / name).write_bytes(b"inert executable fixture")
+        original_cwd = Path.cwd()
+        self.addCleanup(shutil.rmtree, self.root)
+        self.addCleanup(os.chdir, original_cwd)
+        os.chdir(self.cwd)
+        self.environment = {
+            "PATH": os.pathsep.join(("", ".", "..", str(self.cwd), str(self.first), str(self.second))),
+            "PATHEXT": ".COM;.EXE;.BAT;.CMD",
+        }
+
+    def test_implicit_cwd_is_rejected_and_first_trusted_path_is_passed_to_subprocess(self):
+        with mock.patch.dict(foundry.os.environ, self.environment, clear=True), \
+             mock.patch.object(foundry.tempfile, "tempdir", str(self.scratch)):
+            self.assertNotIn("NoDefaultCurrentDirectoryInExePath", os.environ)
+            for name, suffix in (("az", ".cmd"), ("curl", ".exe")):
+                self.assertEqual(Path(shutil.which(name)).resolve(), (self.cwd / (name + suffix)).resolve())
+                self.assertEqual(foundry.credential_executable(name), str((self.first / (name + suffix)).resolve()))
+            with mock.patch.object(foundry.shutil, "which", side_effect=AssertionError("implicit cwd search")), \
+                 mock.patch.object(foundry.subprocess, "run", return_value=completed({"token": "synthetic"})) as run:
+                foundry.run_az(["account", "get-access-token"], "Azure CLI failed.")
+                self.assertEqual(run.call_args.args[0][0], str((self.first / "az.cmd").resolve()))
+            version = subprocess.CompletedProcess(
+                ["curl"], 0, b"curl 8.21.0\nProtocols: https\nFeatures: SSL HTTPS-proxy\n", b""
+            )
+            response = subprocess.CompletedProcess(["curl"], 0, b"{}\n200", b"")
+            with mock.patch.object(foundry.shutil, "which", side_effect=AssertionError("implicit cwd search")), \
+                 mock.patch.object(foundry.subprocess, "run", side_effect=[version, response]) as run:
+                self.assertEqual(foundry._curl_arm_get(
+                    foundry.ARM_ORIGIN + "/synthetic", ARM_SECRET, "failed",
+                    "https://proxy.example:8443", "https", "requests unavailable",
+                ), b"{}")
+                for call in run.call_args_list:
+                    self.assertEqual(call.args[0][0], str((self.first / "curl.exe").resolve()))
+                    self.assertNotIn(ARM_SECRET, repr(call.args) + repr(call.kwargs.get("env")))
+                self.assertIn(ARM_SECRET.encode(), run.call_args.kwargs["input"])
+
+    def test_unsafe_path_entries_only_fail_closed(self):
+        self.environment["PATH"] = os.pathsep.join(("", ".", "..", "\\rooted", "C:relative", str(self.cwd)))
+        with mock.patch.dict(foundry.os.environ, self.environment, clear=True), \
+             mock.patch.object(foundry.shutil, "which", side_effect=AssertionError("implicit cwd search")), \
+             mock.patch.object(foundry.subprocess, "run") as run:
+            self.assertIsNone(foundry.credential_executable("az"))
+            self.assertIsNone(foundry.credential_executable("curl"))
+            with self.assertRaises(foundry.FoundryError):
+                foundry.run_az(["account", "get-access-token"], "Azure CLI failed.")
+            with self.assertRaises(foundry.FoundryError) as error:
+                foundry._curl_arm_get(
+                    foundry.ARM_ORIGIN + "/synthetic", ARM_SECRET, "failed",
+                    "https://proxy.example:8443", "https", "requests unavailable",
+                )
+            self.assertNotIn(ARM_SECRET, str(error.exception))
+            run.assert_not_called()
+
+    def test_explicit_project_virtualenv_path_is_usable(self):
+        self.environment["PATH"] = os.pathsep.join(("", ".", str(self.cwd), str(self.project_tools), str(self.first)))
+        with mock.patch.dict(foundry.os.environ, self.environment, clear=True), \
+             mock.patch.object(foundry.tempfile, "tempdir", str(self.scratch)):
+            for name, suffix in (("az", ".cmd"), ("curl", ".exe")):
+                self.assertEqual(foundry.credential_executable(name),
+                                 str((self.project_tools / (name + suffix)).resolve()))
+            with mock.patch.object(foundry.subprocess, "run", return_value=completed({"token": "synthetic"})) as run:
+                foundry.run_az(["account", "get-access-token"], "Azure CLI failed.")
+                self.assertEqual(run.call_args.args[0][0], str((self.project_tools / "az.cmd").resolve()))
+            version = subprocess.CompletedProcess(
+                ["curl"], 0, b"curl 8.21.0\nProtocols: https\nFeatures: SSL HTTPS-proxy\n", b""
+            )
+            response = subprocess.CompletedProcess(["curl"], 0, b"{}\n200", b"")
+            with mock.patch.object(foundry.subprocess, "run", side_effect=[version, response]) as run:
+                self.assertEqual(foundry._curl_arm_get(
+                    foundry.ARM_ORIGIN + "/synthetic", ARM_SECRET, "failed",
+                    "https://proxy.example:8443", "https", "requests unavailable",
+                ), b"{}")
+                for call in run.call_args_list:
+                    self.assertEqual(call.args[0][0], str((self.project_tools / "curl.exe").resolve()))
+                self.assertIn(ARM_SECRET.encode(), run.call_args.kwargs["input"])
+
+    def test_azure_cli_respects_configured_extension_order(self):
+        (self.first / "az.exe").write_bytes(b"inert executable fixture")
+        for extensions, expected in ((".CMD;.EXE", "az.cmd"), (".EXE;.CMD", "az.exe")):
+            with self.subTest(pathext=extensions), \
+                 mock.patch.dict(foundry.os.environ, dict(self.environment, PATHEXT=extensions), clear=True):
+                self.assertEqual(foundry.credential_executable("az"), str((self.first / expected).resolve()))
+
+    def test_directory_alias_to_current_directory_is_rejected(self):
+        alias = self.root / "cwd-alias"
+        try:
+            os.symlink(self.cwd, alias, target_is_directory=True)
+        except OSError:
+            self.skipTest("directory symlinks are unavailable")
+        self.environment["PATH"] = os.pathsep.join((str(alias), str(self.first)))
+        with mock.patch.dict(foundry.os.environ, self.environment, clear=True):
+            self.assertEqual(foundry.credential_executable("az"), str((self.first / "az.cmd").resolve()))
+            self.assertEqual(foundry.credential_executable("curl"), str((self.first / "curl.exe").resolve()))
+
+    def test_explicit_trusted_executable_alias_is_resolved(self):
+        for name in ("az.cmd", "curl.exe"):
+            (self.first / name).unlink()
+            try:
+                os.symlink(self.project_tools / name, self.first / name)
+            except OSError:
+                self.skipTest("file symlinks are unavailable")
+        with mock.patch.dict(foundry.os.environ, self.environment, clear=True):
+            self.assertEqual(foundry.credential_executable("az"), str((self.project_tools / "az.cmd").resolve()))
+            self.assertEqual(foundry.credential_executable("curl"), str((self.project_tools / "curl.exe").resolve()))
+
+    def test_explicit_absolute_project_parent_is_usable(self):
+        for name in ("az.cmd", "curl.exe"):
+            (self.project / name).write_bytes(b"inert executable fixture")
+        self.environment["PATH"] = os.pathsep.join((str(self.project), str(self.cwd), str(self.first)))
+        with mock.patch.dict(foundry.os.environ, self.environment, clear=True):
+            self.assertEqual(foundry.credential_executable("az"), str((self.project / "az.cmd").resolve()))
+            self.assertEqual(foundry.credential_executable("curl"), str((self.project / "curl.exe").resolve()))
 
 
 if __name__ == "__main__":

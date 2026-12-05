@@ -2,10 +2,11 @@
 
 Version numbers below refer to published Claude Code plugin releases unless marked unreleased. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
-## Unreleased (plugin 1.2.8)
+## 1.2.8
 
 - Prevented the Foundry helper from emitting or saving known active credentials reflected in raw or common encoded forms.
 - Made argument-parser failures generic, and added a stdin-only curl fallback for management checks when HTTPS or SOCKS proxy dependencies are unavailable.
+- Restricted Windows credential-bearing executable lookup to explicit absolute PATH entries other than the current directory.
 - Documented read-only preflight proxy dependencies and TLS differences. Entra remains the default; API-key authentication remains opt-in.
 
 ## 1.2.7
