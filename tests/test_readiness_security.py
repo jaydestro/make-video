@@ -1,4 +1,5 @@
 import ast
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -19,9 +20,13 @@ REFERENCES = ROOT / ".github" / "skills" / "make-video" / "references"
 HELPERS = (
     ROOT / "scripts" / "prereqs.py",
     ROOT / ".github" / "skills" / "make-video" / "scripts" / "foundry.py",
+    ROOT / ".github" / "skills" / "make-video" / "scripts" / "onboarding_policy.py",
     ROOT / "examples" / "voices" / "synthesize.py",
     ROOT / ".github" / "skills" / "make-video" / "scripts" / "kokoro.py",
 )
+policy_spec = importlib.util.spec_from_file_location("onboarding_policy", HELPERS[2])
+onboarding_policy = importlib.util.module_from_spec(policy_spec)
+policy_spec.loader.exec_module(onboarding_policy)
 
 
 def sections(filename, heading):
@@ -94,6 +99,7 @@ class ReadinessSecurity(unittest.TestCase):
                 readiness = archive.read("make-video/references/readiness.md").decode("utf-8")
                 voice = archive.read("make-video/references/voice.md").decode("utf-8")
                 intake = archive.read("make-video/references/intake.md").decode("utf-8")
+                policy = archive.read("make-video/scripts/onboarding_policy.py").decode("utf-8")
                 self.assertIn("If skipped, omit provider setup", readiness)
                 self.assertIn("If setup is declined, leave the host unchanged", readiness)
                 self.assertIn("video agent does not execute resource creation", voice)
@@ -113,6 +119,7 @@ class ReadinessSecurity(unittest.TestCase):
                 self.assertIn("a permitted host fallback performs the equivalent deterministic construction and validation", intake)
                 self.assertIn("without requiring Python", intake)
                 self.assertIn("host without Python may use an equivalent fallback", skill)
+                self.assertIn("without touching the host or any service", policy)
                 helper = Path(archive.extract("make-video/scripts/foundry.py", root))
 
             (root / "sitecustomize.py").write_text(
@@ -208,6 +215,368 @@ class ReadinessSecurity(unittest.TestCase):
             sorted(command[:2] for command in commands),
             [("account", "get-access-token"), ("account", "show"), ("account", "show")],
         )
+
+
+class ReadinessOnboardingPolicy(unittest.TestCase):
+    def test_deterministic_smoke_contract_passes_without_protected_actions(self):
+        report = onboarding_policy.smoke_contract()
+        self.assertFalse(onboarding_policy.check_contract(report))
+        for fixture in report["fixtures"]:
+            with self.subTest(fixture=fixture["name"]):
+                if fixture["protectedActions"]:
+                    self.assertEqual(fixture["policyScope"], "video")
+                    for action in fixture["protectedActions"]:
+                        self.assertTrue(
+                            onboarding_policy.action_consents(
+                                action, fixture["speechRoute"])
+                            <= set(fixture["perProjectConsent"])
+                        )
+
+    def test_revision_requires_and_preserves_existing_brief(self):
+        with self.assertRaisesRegex(ValueError, "requires existingBrief"):
+            onboarding_policy.plan_video(
+                "revision", None, {"speechRoute": "foundry", "orientation": "portrait"})
+        plan = onboarding_policy.plan_video(
+            "revision",
+            None,
+            {"speechRoute": "foundry", "orientation": "portrait"},
+            existing_brief={"speechRoute": "recording", "orientation": "landscape"},
+        )
+        self.assertEqual(plan["speechRoute"], "recording")
+        self.assertEqual(plan["resolvedPreferences"]["orientation"], "landscape")
+        self.assertEqual(plan["preferenceSources"]["speechRoute"], "existing-brief")
+        self.assertEqual(plan["preferenceSources"]["orientation"], "existing-brief")
+
+    def test_checker_inspects_actual_actions_for_unauthorized_protected_work(self):
+        report = onboarding_policy.smoke_contract()
+        target = next(fixture for fixture in report["fixtures"]
+                      if fixture["name"] == "per-video override")
+        target["actions"].extend(["install-package", "synthesize", "spend"])
+        failures = onboarding_policy.check_contract(report)
+        self.assertTrue(any("unauthorized protected action install-package" in item
+                            for item in failures))
+        self.assertTrue(any("unauthorized protected action synthesize" in item
+                            for item in failures))
+        self.assertTrue(any("unauthorized protected action spend" in item
+                            for item in failures))
+
+    def test_planner_rejects_unknown_requested_actions(self):
+        with self.assertRaisesRegex(ValueError, "Unknown requested action"):
+            onboarding_policy.plan_video(
+                "interview",
+                None,
+                {"speechRoute": "foundry"},
+                requested_actions={"unregistered-action"},
+            )
+
+    def test_checker_rejects_bogus_scope_and_unknown_actions(self):
+        report = onboarding_policy.smoke_contract()
+        target = next(fixture for fixture in report["fixtures"]
+                      if fixture["name"] == "per-video override")
+        target["policyScope"] = "fixture-claimed-admin"
+        target["actions"].append("unregistered-action")
+        target["blockedActions"].append("another-unregistered-action")
+        failures = onboarding_policy.check_contract(report)
+        self.assertTrue(any("unknown policyScope" in item for item in failures))
+        self.assertTrue(any("unknown actions" in item for item in failures))
+        self.assertTrue(any("unknown blockedActions" in item for item in failures))
+
+    def test_checker_requires_exact_fixture_name_matrix(self):
+        original = onboarding_policy.smoke_contract()
+        added = dict(original)
+        added["fixtures"] = [
+            *original["fixtures"],
+            dict(original["fixtures"][0]),
+        ]
+        failures = onboarding_policy.check_contract(added)
+        self.assertTrue(any("duplicate fixture names" in item for item in failures))
+
+        missing = dict(original)
+        missing["fixtures"] = [
+            fixture for fixture in original["fixtures"]
+            if fixture["name"] != "declined setup"
+        ]
+        failures = onboarding_policy.check_contract(missing)
+        self.assertTrue(any("missing fixture names: declined setup" in item
+                            for item in failures))
+
+        renamed = dict(original)
+        renamed["fixtures"] = [
+            dict(fixture) for fixture in original["fixtures"]
+        ]
+        renamed["fixtures"][0]["name"] = "unregistered-fixture"
+        failures = onboarding_policy.check_contract(renamed)
+        self.assertTrue(any("unknown fixture names" in item for item in failures))
+        self.assertTrue(any("missing fixture names" in item for item in failures))
+
+    def test_checker_requires_fixture_scope_matrix(self):
+        report = onboarding_policy.smoke_contract()
+        target = next(fixture for fixture in report["fixtures"]
+                      if fixture["name"] == "saved defaults")
+        target["policyScope"] = "video"
+        failures = onboarding_policy.check_contract(report)
+        self.assertTrue(any(
+            "saved defaults: policyScope must be defaults" in item
+            for item in failures
+        ))
+
+    def test_checker_rejects_foundry_synthesis_without_every_consent(self):
+        report = onboarding_policy.smoke_contract()
+        target = next(fixture for fixture in report["fixtures"]
+                      if fixture["name"] == "project consent is separate")
+        target["actions"].append("synthesize")
+        failures = onboarding_policy.check_contract(report)
+        self.assertTrue(any(
+            "unauthorized protected action synthesize" in item
+            for item in failures
+        ))
+        target["perProjectConsent"].append("synthesize")
+        self.assertFalse(any(
+            "unauthorized protected action synthesize" in item
+            for item in onboarding_policy.check_contract(report)
+        ))
+
+    def test_protected_requests_are_blocked_without_matching_consent(self):
+        plan = onboarding_policy.plan_video(
+            "interview",
+            None,
+            {"speechRoute": "foundry"},
+            per_project_consent={"sendText"},
+            requested_actions={"install-package", "spend", "synthesize"},
+        )
+        self.assertEqual(plan["blockedActions"], ["install-package", "spend", "synthesize"])
+        self.assertEqual(plan["actions"], ["resolve-preferences"])
+        self.assertEqual(plan["protectedActions"], [])
+        self.assertIn("spend", plan["permissionsRequired"])
+        self.assertIn("synthesize", plan["permissionsRequired"])
+
+    def test_send_text_and_recording_require_matching_route_consent(self):
+        foundry = onboarding_policy.plan_video(
+            "interview", None, {"speechRoute": "foundry"},
+            requested_actions={"sendText"},
+        )
+        self.assertIn("sendText", foundry["blockedActions"])
+        self.assertNotIn("sendText", foundry["actions"])
+        foundry = onboarding_policy.plan_video(
+            "interview", None, {"speechRoute": "foundry"},
+            per_project_consent={"sendText"},
+            requested_actions={"sendText"},
+        )
+        self.assertIn("sendText", foundry["actions"])
+
+        recording = onboarding_policy.plan_video(
+            "interview", None, {"speechRoute": "recording"},
+            requested_actions={"useRecording"},
+        )
+        self.assertIn("useRecording", recording["blockedActions"])
+        recording = onboarding_policy.plan_video(
+            "interview", None, {"speechRoute": "recording"},
+            per_project_consent={"useRecording"},
+            requested_actions={"useRecording"},
+        )
+        self.assertIn("useRecording", recording["actions"])
+        self.assertNotIn("synthesize", recording["actions"])
+
+    def test_synthesis_requires_supported_generated_route(self):
+        for profile in (
+            {},
+            {"speechRoute": "recording"},
+            {"speechRoute": "remote-unknown"},
+        ):
+            with self.subTest(profile=profile):
+                plan = onboarding_policy.plan_video(
+                    "interview", None, profile,
+                    per_project_consent=onboarding_policy.FOUNDRY_SYNTHESIS_CONSENTS,
+                    requested_actions={"synthesize"},
+                )
+                self.assertIn("synthesize", plan["blockedActions"])
+                self.assertNotIn("synthesize", plan["actions"])
+        local = onboarding_policy.plan_video(
+            "interview", None, {"speechRoute": "local"},
+            per_project_consent={"synthesize"},
+            requested_actions={"synthesize"},
+        )
+        self.assertIn("synthesize", local["actions"])
+        self.assertEqual(local["protectedActions"], ["synthesize"])
+
+    def test_checker_rejects_mutated_transfer_and_recording_actions(self):
+        report = onboarding_policy.smoke_contract()
+        foundry = next(fixture for fixture in report["fixtures"]
+                       if fixture["name"] == "Foundry text transfer consented")
+        recording = next(fixture for fixture in report["fixtures"]
+                         if fixture["name"] == "recording use consented")
+        self.assertIn("sendText", foundry["actions"])
+        self.assertIn("useRecording", recording["actions"])
+        foundry["perProjectConsent"].remove("sendText")
+        recording["perProjectConsent"].remove("useRecording")
+        failures = onboarding_policy.check_contract(report)
+        self.assertTrue(any("unauthorized protected action sendText" in item
+                            for item in failures))
+        self.assertTrue(any("unauthorized protected action useRecording" in item
+                            for item in failures))
+
+    def test_checker_rejects_mutated_synthesis_on_invalid_routes(self):
+        report = onboarding_policy.smoke_contract()
+        for name in (
+            "missing route synthesis blocked",
+            "recording synthesis blocked",
+            "unsupported route synthesis blocked",
+        ):
+            target = next(fixture for fixture in report["fixtures"]
+                          if fixture["name"] == name)
+            target["actions"].append("synthesize")
+            target["protectedActions"].append("synthesize")
+        failures = onboarding_policy.check_contract(report)
+        self.assertEqual(
+            len([item for item in failures
+                 if "unauthorized protected action synthesize" in item]),
+            3,
+        )
+
+    def test_defaults_precedence_and_override_isolation_are_observable(self):
+        saved = {"speechRoute": "foundry", "orientation": "portrait"}
+        saved_result = onboarding_policy.apply_defaults({}, "save", saved)
+        plan = onboarding_policy.plan_video(
+            "interview", None, saved_result["profile"], {"orientation": "landscape"})
+        self.assertEqual(plan["resolvedPreferences"]["orientation"], "landscape")
+        self.assertEqual(plan["preferenceSources"]["orientation"], "per-video")
+        self.assertEqual(plan["speechRoute"], "foundry")
+        self.assertEqual(plan["preferenceSources"]["speechRoute"], "workspace-default")
+        self.assertEqual(saved_result["profile"]["orientation"], "portrait")
+
+    def test_defaults_commands_never_persist_permissions(self):
+        for permission in onboarding_policy.PERMISSION_FIELDS:
+            with self.subTest(permission=permission):
+                with self.assertRaisesRegex(ValueError, "workspace preference"):
+                    onboarding_policy.apply_defaults(
+                        {}, "save", {permission: True})
+
+    def test_decline_keeps_route_choice_but_requires_project_consent(self):
+        declined = onboarding_policy.plan_onboarding("decline")
+        self.assertFalse(declined["proofStarted"])
+        self.assertFalse(set(declined["actions"]) &
+                         onboarding_policy.PROTECTED_ACTIONS)
+        for route in ("foundry", "recording"):
+            with self.subTest(route=route):
+                plan = onboarding_policy.plan_video(
+                    "interview", None, {"speechRoute": route})
+                self.assertEqual(plan["speechRoute"], route)
+                self.assertEqual(plan["perProjectConsent"], [])
+                expected = (["sendText", "spend", "synthesize"] if route == "foundry"
+                            else ["useRecording"])
+                self.assertEqual(plan["permissionsRequired"], expected)
+
+    def test_clearing_defaults_then_choosing_this_video_stays_unpersisted(self):
+        cleared = onboarding_policy.apply_defaults(
+            {"orientation": "portrait", "speechRoute": "foundry"}, "clear")
+        plan = onboarding_policy.plan_video(
+            "interview", None, cleared["profile"], setup_declined=True)
+        self.assertEqual(cleared["profile"], {})
+        self.assertIsNone(plan["setupOffer"])
+        self.assertEqual(plan["perProjectConsent"], [])
+        self.assertEqual(plan["protectedActions"], [])
+
+    def test_yolo_url_never_invokes_or_offers_setup(self):
+        plan = onboarding_policy.plan_video(
+            "yolo", "https://example.com/article", {"orientation": "portrait"})
+        self.assertTrue(plan["urlOnlyYolo"])
+        self.assertFalse(plan["setupInvoked"])
+        self.assertIsNone(plan["setupOffer"])
+
+    def test_transfer_and_spend_consent_does_not_grant_synthesis(self):
+        plan = onboarding_policy.plan_video(
+            "interview",
+            None,
+            {"speechRoute": "foundry"},
+            per_project_consent={"sendText", "spend"},
+            requested_actions={"spend", "synthesize"},
+        )
+        self.assertIn("spend", plan["actions"])
+        self.assertNotIn("synthesize", plan["actions"])
+        self.assertIn("synthesize", plan["blockedActions"])
+        self.assertEqual(plan["permissionsRequired"], ["synthesize"])
+
+    def test_foundry_synthesis_requires_transfer_spend_and_synthesis(self):
+        base = dict(speechRoute="foundry")
+        missing = [
+            {"sendText", "spend"},
+            {"sendText", "synthesize"},
+            {"spend", "synthesize"},
+        ]
+        for consent in missing:
+            with self.subTest(consent=consent):
+                plan = onboarding_policy.plan_video(
+                    "interview", None, base,
+                    per_project_consent=consent,
+                    requested_actions={"synthesize"},
+                )
+                self.assertNotIn("synthesize", plan["actions"])
+                self.assertIn("synthesize", plan["blockedActions"])
+                self.assertEqual(
+                    plan["permissionsRequired"],
+                    sorted(onboarding_policy.FOUNDRY_SYNTHESIS_CONSENTS - consent),
+                )
+        allowed = onboarding_policy.plan_video(
+            "interview", None, base,
+            per_project_consent=onboarding_policy.FOUNDRY_SYNTHESIS_CONSENTS,
+            requested_actions={"synthesize"},
+        )
+        self.assertIn("synthesize", allowed["actions"])
+        self.assertEqual(allowed["blockedActions"], [])
+        self.assertEqual(allowed["permissionsRequired"], [])
+
+    def test_non_video_policy_fixtures_reject_all_protected_actions_even_with_consent(self):
+        report = onboarding_policy.smoke_contract()
+        protected_names = (
+            "read-only onboarding",
+            "declined setup",
+            "saved defaults",
+            "show defaults",
+            "clear defaults",
+        )
+        for name in protected_names:
+            target = next(fixture for fixture in report["fixtures"]
+                          if fixture["name"] == name)
+            target["perProjectConsent"] = sorted(onboarding_policy.PERMISSION_FIELDS)
+            target["actions"].extend(["install-package", "synthesize", "spend"])
+        failures = onboarding_policy.check_contract(report)
+        for name in protected_names:
+            with self.subTest(name=name):
+                matching = [failure for failure in failures if failure.startswith(name + ":")]
+                self.assertEqual(len(matching), 3)
+                self.assertTrue(all("protected action outside video" in failure
+                                    for failure in matching))
+
+    def test_guarded_checker_never_reaches_network_or_process_apis(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as folder:
+            root = Path(folder)
+            (root / "sitecustomize.py").write_text(
+                "import socket, subprocess\n"
+                "def blocked(*args, **kwargs):\n"
+                "    raise RuntimeError('unexpected external action')\n"
+                "socket.socket.connect = blocked\n"
+                "socket.socket.connect_ex = blocked\n"
+                "socket.create_connection = blocked\n"
+                "socket.getaddrinfo = blocked\n"
+                "subprocess.run = blocked\n"
+                "subprocess.Popen = blocked\n",
+                encoding="utf-8",
+            )
+            env = {"PATH": str(root), "PYTHONPATH": str(root),
+                   "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1",
+                   "TEMP": str(root), "TMP": str(root)}
+            for name in ("SystemRoot", "WINDIR", "SystemDrive"):
+                if name in os.environ:
+                    env[name] = os.environ[name]
+            checked = subprocess.run(
+                [sys.executable, str(HELPERS[2]), "--check"],
+                cwd=root, env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(checked.returncode, 0, checked.stderr)
+            self.assertNotIn("unexpected external action", checked.stderr)
+            report = json.loads(checked.stdout)
+            self.assertTrue(report["passed"])
+            self.assertEqual(report["failures"], [])
 
 
 class ReadinessExecution(unittest.TestCase):

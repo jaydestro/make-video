@@ -47,6 +47,14 @@ that a specific platform passed: use the result for the commit you are releasing
 
 ## Onboarding interview smoke test
 
+Run the deterministic policy contract without network, package, service, credential or cloud access:
+
+```text
+python .github/skills/make-video/scripts/onboarding_policy.py --check
+```
+
+It checks declined setup, save/show/clear defaults, explicit per-video precedence, Foundry and recording route retention, separate per-project consent, and URL-only YOLO's no-setup path. The fixture reports observable planned actions and intentionally fails if a protected action is present. It is a local policy smoke test, not a fake browser interview, host UI proof, live provider check or substitute for operator setup.
+
 Use a fresh private workspace containing the skill, not your personal defaults. Run each returning-user prompt in a new session in that same workspace.
 
 | Action | Expected evidence |
