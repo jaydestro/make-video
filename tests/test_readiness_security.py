@@ -51,6 +51,22 @@ class ReadinessSecurity(unittest.TestCase):
         self.assertIn("return to the original video checkpoint", azure)
         self.assertNotIn("Cognitive Services OpenAI User", voice)
 
+    def test_normal_routes_keep_authentication_and_credentials_opaque(self):
+        readiness, operator = sections("readiness.md", "## Operator-only setup handoff")
+        voice, _ = sections("voice.md", "### Operator-only Foundry setup handoff")
+        forbidden = re.compile(
+            r"\baz\s+(?:login|account\s+get-access-token)\b|"
+            r"\bbearer\b|\b(?:authorization|api-key)\s+header\b|"
+            r"\bPOST\s+to\b",
+            re.IGNORECASE,
+        )
+        for normal in (readiness, voice):
+            self.assertIsNone(forbidden.search(normal))
+        self.assertIn("`az login`", operator)
+        self.assertIn("handles Entra credentials internally", voice)
+        self.assertIn("does not expose a token", voice)
+        self.assertIn("documented authorized connector", voice)
+
     def test_runtime_helpers_have_no_privileged_command_literals(self):
         forbidden = re.compile(
             r"(?:^|\s)(?:sudo|doas|pkexec|runas|apt(?:-get)?|winget|brew|"
