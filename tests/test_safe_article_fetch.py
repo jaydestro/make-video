@@ -40,9 +40,10 @@ class Response:
 
 
 class OfflineNetwork:
-    def __init__(self, answers=None, responses=None):
+    def __init__(self, answers=None, responses=None, connect_errors=()):
         self.answers = answers or [[record("8.8.8.8")]]
         self.responses = responses or [Response()]
+        self.connect_errors = iter(connect_errors)
         self.sockets = []
         self.stack = contextlib.ExitStack()
 
@@ -50,6 +51,9 @@ class OfflineNetwork:
         self.dns = self.stack.enter_context(mock.patch.object(fetcher.socket, "getaddrinfo", side_effect=self.answers))
         def new_socket(*args):
             sock = mock.MagicMock()
+            error = next(self.connect_errors, None)
+            if error is not None:
+                sock.connect.side_effect = error
             self.sockets.append((args, sock))
             return sock
         self.stack.enter_context(mock.patch.object(fetcher.socket, "socket", side_effect=new_socket))
@@ -75,6 +79,16 @@ class SafeArticleFetchTests(unittest.TestCase):
                 sent = net.sockets[0][1].sendall.call_args.args[0]
                 self.assertIn(b"Host: example.com\r\n", sent)
                 self.assertIn(b"Accept-Encoding: identity\r\n", sent)
+
+    def test_connection_falls_back_to_another_validated_public_address(self):
+        answers = [[record("2606:4700:4700::1111"), record("8.8.8.8")]]
+        with OfflineNetwork(answers, connect_errors=[OSError("network unreachable")]) as net:
+            result = fetcher.fetch("https://example.com/")
+            self.assertEqual(result["text"], "Hello\nWorld")
+            self.assertEqual(len(net.sockets), 2)
+            net.sockets[0][1].close.assert_called_once()
+            self.assertEqual(net.sockets[1][1].connect.call_args.args[0], record("8.8.8.8")[4])
+            net.context.wrap_socket.assert_called_once_with(net.sockets[1][1], server_hostname="example.com")
 
     def test_all_dns_answers_checked_before_dial_including_rebinding(self):
         with OfflineNetwork([[record("8.8.8.8"), record("127.0.0.1")]]) as net:

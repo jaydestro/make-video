@@ -218,12 +218,24 @@ def extract(body, content_type):
 def request(url, deadline, active):
     final_url, host, authority, target = parse_url(url)
     addresses = resolve(host, deadline)
-    family, socktype, proto, sockaddr = addresses[0]
-    raw = socket.socket(family, socktype, proto)
-    active[0] = raw
+    raw = None
     try:
-        raw.settimeout(remaining(deadline))
-        raw.connect(sockaddr)
+        last_connect_error = None
+        for family, socktype, proto, sockaddr in addresses:
+            candidate = socket.socket(family, socktype, proto)
+            active[0] = candidate
+            try:
+                candidate.settimeout(remaining(deadline))
+                candidate.connect(sockaddr)
+            except OSError as exc:
+                candidate.close()
+                active[0] = None
+                last_connect_error = exc
+                continue
+            raw = candidate
+            break
+        if raw is None:
+            raise last_connect_error
         raw.settimeout(remaining(deadline))
         context = ssl.create_default_context()
         raw.settimeout(remaining(deadline))
