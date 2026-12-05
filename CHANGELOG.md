@@ -2,6 +2,10 @@
 
 Version numbers below refer to published Claude Code plugin releases. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
+## 1.2.7
+
+- Made the standalone Kokoro dependency lock inspectable and retained its lock-export command. The setup now requires hash-verified wheels and documents the asset review process.
+
 ## 1.2.1
 
 - Made Foundry API-key authentication strictly opt-in: the agent uses Microsoft Entra ID unless the user specifies a key, and never offers, infers or falls back to one.
