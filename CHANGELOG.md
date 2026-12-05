@@ -5,6 +5,9 @@ Version numbers below refer to published Claude Code plugin releases. Earlier sk
 ## 1.2.7
 
 - Made the standalone Kokoro dependency lock inspectable and retained its lock-export command. The setup now requires hash-verified wheels and documents the asset review process.
+- Restored Intel macOS Kokoro support with a separately pinned ONNX Runtime and transitive dependencies.
+- Added an opt-in Linux Kokoro synthesis smoke test and an Intel macOS locked-runtime check.
+- Isolated Kokoro loads from later replacement of the original assets using private verified staging.
 
 ## 1.2.1
 

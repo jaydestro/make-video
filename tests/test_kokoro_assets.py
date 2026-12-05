@@ -13,6 +13,8 @@ import unittest
 from unittest import mock
 import zipfile
 
+from pip._vendor.packaging.requirements import Requirement
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / ".github" / "skills" / "make-video" / "scripts"
@@ -23,6 +25,30 @@ spec.loader.exec_module(assets)
 
 def normalized_newlines(data):
     return data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+
+
+def locked_requirements():
+    logical_lines = []
+    current = ""
+    policies = set()
+    for line in (SCRIPTS / "requirements.txt").read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line in ("--require-hashes", "--only-binary=:all:"):
+            policies.add(line)
+            continue
+        current += line.removesuffix("\\").strip() + " "
+        if not line.endswith("\\"):
+            logical_lines.append(current.strip())
+            current = ""
+    if current:
+        raise ValueError("Unterminated lock entry")
+    entries = []
+    for line in logical_lines:
+        requirement, *hashes = re.split(r"\s+(?=--hash=)", line)
+        entries.append((Requirement(requirement), hashes))
+    return policies, entries
 
 
 class KokoroIntegrity(unittest.TestCase):
@@ -62,12 +88,41 @@ class KokoroIntegrity(unittest.TestCase):
                     self.assertIn(value, text)
 
     def test_verification_precedes_both_constructor_variants(self):
-        constructor = mock.Mock(return_value="engine")
-        constructor.from_session.return_value = "session engine"
-        session = mock.Mock(return_value="session")
+        engines = [types.SimpleNamespace(voices=mock.Mock(), config=types.SimpleNamespace()) for _ in range(2)]
+        original_banks = [engine.voices for engine in engines]
+        memory_banks = [object(), object()]
+        staged = []
+
+        def direct(model, bank):
+            staged.extend((Path(model), Path(bank)))
+            self.assertEqual(Path(model).read_bytes(), b"approved model")
+            self.assertEqual(Path(bank).read_bytes(), b"approved bank")
+            return engines[0]
+
+        def inference(model, options, providers):
+            staged.append(Path(model))
+            self.assertEqual(Path(model).read_bytes(), b"approved model")
+            self.assertEqual(options.intra_op_num_threads, 4)
+            self.assertEqual(providers, ["CPUExecutionProvider"])
+            return "session"
+
+        def from_session(session, bank):
+            self.assertEqual(session, "session")
+            staged.append(Path(bank))
+            self.assertEqual(Path(bank).read_bytes(), b"approved bank")
+            return engines[1]
+
+        def memory_bank(stream):
+            self.assertEqual(stream.read(), b"approved bank")
+            return memory_banks.pop(0)
+
+        constructor = mock.Mock(side_effect=direct)
+        constructor.from_session.side_effect = from_session
+        session = mock.Mock(side_effect=inference)
         runtime = types.SimpleNamespace(SessionOptions=lambda: types.SimpleNamespace(), InferenceSession=session)
+        numpy = types.SimpleNamespace(load=mock.Mock(side_effect=memory_bank))
         with mock.patch.dict(sys.modules, {"kokoro_onnx": types.SimpleNamespace(Kokoro=constructor),
-                                          "onnxruntime": runtime}):
+                                          "onnxruntime": runtime, "numpy": numpy}):
             for path in (self.model, self.bank):
                 original = path.read_bytes()
                 path.write_bytes(b"tampered")
@@ -78,11 +133,119 @@ class KokoroIntegrity(unittest.TestCase):
             constructor.assert_not_called()
             constructor.from_session.assert_not_called()
             session.assert_not_called()
-            self.assertEqual(assets.load_kokoro(self.model, self.bank), "engine")
-            constructor.assert_called_once_with(str(self.model), str(self.bank))
-            self.assertEqual(assets.load_kokoro(self.model, self.bank, threads=4), "session engine")
-            constructor.from_session.assert_called_once_with("session", str(self.bank))
-            session.assert_called_once()
+            self.assertIs(assets.load_kokoro(self.model, self.bank), engines[0])
+            self.assertIs(assets.load_kokoro(self.model, self.bank, threads=4), engines[1])
+        constructor.assert_called_once()
+        constructor.from_session.assert_called_once()
+        session.assert_called_once()
+        for original_bank in original_banks:
+            original_bank.close.assert_called_once()
+        for engine in engines:
+            self.assertEqual((engine.config.model_path, engine.config.voices_path),
+                             (str(self.model), str(self.bank)))
+        self.assertEqual(len(staged), 4)
+        self.assertTrue(all(not path.exists() for path in staged))
+
+    def test_source_replacement_after_snapshot_does_not_change_loaded_assets(self):
+        for threads in (None, 4):
+            with self.subTest(threads=threads):
+                self.model.write_bytes(b"approved model")
+                self.bank.write_bytes(b"approved bank")
+                engine = types.SimpleNamespace(voices=mock.Mock(), config=types.SimpleNamespace())
+                original_bank = engine.voices
+                memory_bank = object()
+
+                def replace_sources(model):
+                    self.model.write_bytes(b"replaced model")
+                    self.bank.write_bytes(b"replaced bank")
+                    self.assertEqual(Path(model).read_bytes(), b"approved model")
+
+                def direct(model, bank):
+                    replace_sources(model)
+                    self.assertEqual(Path(bank).read_bytes(), b"approved bank")
+                    return engine
+
+                def inference(model, options, providers):
+                    replace_sources(model)
+                    return "session"
+
+                def from_session(session, bank):
+                    self.assertEqual(Path(bank).read_bytes(), b"approved bank")
+                    return engine
+
+                def load_bank(stream):
+                    self.assertEqual(stream.read(), b"approved bank")
+                    return memory_bank
+
+                constructor = mock.Mock(side_effect=direct)
+                constructor.from_session.side_effect = from_session
+                runtime = types.SimpleNamespace(SessionOptions=lambda: types.SimpleNamespace(),
+                                                InferenceSession=inference)
+                with mock.patch.dict(sys.modules, {"kokoro_onnx": types.SimpleNamespace(Kokoro=constructor),
+                                                  "onnxruntime": runtime,
+                                                  "numpy": types.SimpleNamespace(load=load_bank)}):
+                    self.assertIs(assets.load_kokoro(self.model, self.bank, threads=threads), engine)
+                original_bank.close.assert_called_once()
+                self.assertIs(engine.voices, memory_bank)
+
+    def test_failed_constructor_closes_staged_bank_before_cleanup(self):
+        directories = []
+
+        class LazyBank:
+            def __init__(self, path):
+                self.file = Path(path).open("rb")
+
+            def __del__(self):
+                self.file.close()
+
+        def fail(bank):
+            directories.append(Path(bank).parent)
+            held_open = LazyBank(bank)
+            self.assertFalse(held_open.file.closed)
+            raise RuntimeError("constructor failed")
+
+        constructor = mock.Mock(side_effect=lambda model, bank: fail(bank))
+        constructor.from_session.side_effect = lambda session, bank: fail(bank)
+        runtime = types.SimpleNamespace(SessionOptions=lambda: types.SimpleNamespace(),
+                                        InferenceSession=lambda *args, **kwargs: "session")
+        with mock.patch.dict(sys.modules, {"kokoro_onnx": types.SimpleNamespace(Kokoro=constructor),
+                                          "onnxruntime": runtime}):
+            for threads in (None, 4):
+                with self.subTest(threads=threads), self.assertRaisesRegex(RuntimeError, "constructor failed"):
+                    assets.load_kokoro(self.model, self.bank, threads=threads)
+        self.assertEqual(len(directories), 2)
+        self.assertTrue(all(not path.exists() for path in directories))
+
+    def test_browsing_reads_verified_bank_bytes(self):
+        with assets.open_verified_bank(self.bank) as verified:
+            self.bank.write_bytes(b"replaced bank")
+            self.assertEqual(verified.read(), b"approved bank")
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            assets.open_verified_bank(self.bank)
+
+    def test_tampered_staged_model_is_rejected_before_constructor(self):
+        copy = assets._copy_verified_model
+        constructor = mock.Mock()
+
+        def tamper(model, destination):
+            copy(model, destination)
+            destination.write_bytes(b"changed after copying")
+
+        with mock.patch.object(assets, "_copy_verified_model", side_effect=tamper), \
+             mock.patch.dict(sys.modules, {"kokoro_onnx": types.SimpleNamespace(Kokoro=constructor)}):
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                assets.load_kokoro(self.model, self.bank)
+        constructor.assert_not_called()
+
+    def test_oversized_assets_are_rejected_before_constructor(self):
+        constructor = mock.Mock()
+        with mock.patch.dict(sys.modules, {"kokoro_onnx": types.SimpleNamespace(Kokoro=constructor)}):
+            for name, path in (("MODEL_BYTES", self.model), ("BANK_BYTES", self.bank)):
+                with self.subTest(asset=path.name), mock.patch.object(assets, name, path.stat().st_size - 1):
+                    for check in (assets.verify_assets, assets.load_kokoro):
+                        with self.assertRaisesRegex(ValueError, "exceeds approved size"):
+                            check(self.model, self.bank)
+        constructor.assert_not_called()
 
     def test_bundled_lock_matches_repository_lock(self):
         data = (SCRIPTS / "requirements.txt").read_bytes()
@@ -90,28 +253,50 @@ class KokoroIntegrity(unittest.TestCase):
                          normalized_newlines((ROOT / "examples" / "voices" / "requirements.lock").read_bytes()))
 
     def test_bundled_lock_pins_and_hashes_every_requirement(self):
-        logical_lines = []
-        current = ""
-        policies = set()
-        for line in (SCRIPTS / "requirements.txt").read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            if line in ("--require-hashes", "--only-binary=:all:"):
-                policies.add(line)
-                continue
-            current += line.removesuffix("\\").strip() + " "
-            if not line.endswith("\\"):
-                logical_lines.append(current.strip())
-                current = ""
-        self.assertFalse(current, "Unterminated lock entry")
+        policies, entries = locked_requirements()
         self.assertEqual(policies, {"--require-hashes", "--only-binary=:all:"})
-        self.assertTrue(logical_lines)
-        pinned = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*==[A-Za-z0-9][A-Za-z0-9._+!-]*"
-                            r"(?:\s+--hash=sha256:[a-f0-9]{64})+$")
-        for line in logical_lines:
-            with self.subTest(requirement=line.split()[0]):
-                self.assertRegex(line, pinned)
+        self.assertTrue(entries)
+        for requirement, hashes in entries:
+            with self.subTest(requirement=str(requirement)):
+                self.assertIsNone(requirement.url)
+                self.assertEqual(len(requirement.specifier), 1)
+                pin = next(iter(requirement.specifier))
+                self.assertEqual(pin.operator, "==")
+                self.assertNotIn("*", pin.version)
+                self.assertTrue(hashes)
+                for digest in hashes:
+                    self.assertRegex(digest, r"^--hash=sha256:[a-f0-9]{64}$")
+
+    def test_platform_markers_select_approved_runtime_and_transitives(self):
+        _, entries = locked_requirements()
+        targets = (
+            ("darwin", "x86_64", "1.23.2", True),
+            ("darwin", "arm64", "1.32.0", False),
+            ("win32", "AMD64", "1.32.0", False),
+            ("linux", "x86_64", "1.32.0", False),
+            ("linux", "aarch64", "1.32.0", False),
+        )
+        intel_dependencies = {"coloredlogs", "humanfriendly", "sympy", "mpmath"}
+        for system, machine, version, needs_intel in targets:
+            environment = {"sys_platform": system, "platform_machine": machine}
+            selected = [requirement for requirement, _ in entries
+                        if requirement.marker is None or requirement.marker.evaluate(environment)]
+            runtimes = [item for item in selected if item.name == "onnxruntime"]
+            names = {item.name for item in selected}
+            with self.subTest(system=system, machine=machine):
+                self.assertEqual(len(runtimes), 1)
+                self.assertEqual(str(runtimes[0].specifier), f"=={version}")
+                self.assertEqual(intel_dependencies & names, intel_dependencies if needs_intel else set())
+
+    def test_remote_kokoro_smoke_requires_explicit_dispatch(self):
+        workflow = (ROOT / ".github" / "workflows" / "smoke.yml").read_text(encoding="utf-8")
+        input_block = re.search(r"(?ms)^      kokoro:\n(.*?)(?=^ {6}\S|^\S)", workflow)
+        job = re.search(r"(?ms)^  kokoro:\n(.*?)(?=^  \S|\Z)", workflow)
+        self.assertIsNotNone(input_block)
+        self.assertIsNotNone(job)
+        self.assertRegex(input_block.group(1), r"(?m)^        default: false\s*$")
+        self.assertRegex(job.group(1),
+                         r"(?m)^    if: github\.event_name == 'workflow_dispatch' && inputs\.kokoro\s*$")
 
     def test_lock_policy_accepts_hashed_wheel_and_rejects_sources_and_bad_hashes(self):
         folder = Path(self.folder.name)
