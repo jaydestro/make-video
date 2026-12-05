@@ -42,6 +42,39 @@ PROTECTED_ACTION_PERMISSIONS = {
 }
 FOUNDRY_SYNTHESIS_CONSENTS = frozenset({"sendText", "spend", "synthesize"})
 GENERATED_SPEECH_ROUTES = frozenset({"foundry", "local"})
+POLICY_SCOPES = frozenset({"video", "defaults", "onboarding"})
+KNOWN_NONPROTECTED_ACTIONS = frozenset({
+    "clear-defaults",
+    "inspect-host",
+    "read-defaults",
+    "report-blocker",
+    "resolve-preferences",
+    "resume-video",
+    "save-defaults",
+})
+KNOWN_ACTIONS = PROTECTED_ACTIONS | KNOWN_NONPROTECTED_ACTIONS
+REQUIRED_FIXTURES = {
+    "read-only onboarding": "onboarding",
+    "declined setup": "onboarding",
+    "saved defaults": "defaults",
+    "show defaults": "defaults",
+    "per-video override": "video",
+    "clear defaults": "defaults",
+    "Foundry remains selected": "video",
+    "local recording remains selected": "video",
+    "recording use consented": "video",
+    "Foundry text transfer consented": "video",
+    "local synthesis consented": "video",
+    "missing route synthesis blocked": "video",
+    "recording synthesis blocked": "video",
+    "unsupported route synthesis blocked": "video",
+    "URL-only YOLO skips setup": "video",
+    "project consent is separate": "video",
+    "Foundry synthesis fully consented": "video",
+    "protected actions blocked": "video",
+    "revision keeps existing brief": "video",
+    "clear then just this video": "video",
+}
 
 
 def action_consents(action, route):
@@ -127,6 +160,10 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
     consent = set(per_project_consent or ())
     if consent - PERMISSION_FIELDS:
         raise ValueError(f"Unknown consent field: {', '.join(sorted(consent - PERMISSION_FIELDS))}")
+    requested = set(requested_actions or ())
+    if requested - KNOWN_ACTIONS:
+        raise ValueError(
+            f"Unknown requested action: {', '.join(sorted(requested - KNOWN_ACTIONS))}")
     url_only_yolo = mode == "yolo" and bool(source_url)
     setup_invoked = False
     setup_offer = None
@@ -144,7 +181,7 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
     actions = ["resolve-preferences"]
     blocked_actions = []
     protected_actions = []
-    for action in set(requested_actions or ()):
+    for action in requested:
         if action in PROTECTED_ACTIONS:
             required_consents = action_consents(action, route)
             if required_consents and required_consents <= consent:
@@ -269,14 +306,40 @@ def smoke_contract():
 
 def check_contract(report):
     """Validate the observable policy outcomes, not a host UI session."""
-    by_name = {fixture["name"]: fixture for fixture in report["fixtures"]}
     failures = []
-    for fixture in report["fixtures"]:
+    fixtures = report.get("fixtures")
+    if not isinstance(fixtures, list):
+        return ["fixtures must be a list"]
+    names = [fixture.get("name") for fixture in fixtures]
+    duplicate_names = sorted({name for name in names if names.count(name) > 1})
+    if duplicate_names:
+        failures.append(f"duplicate fixture names: {', '.join(str(x) for x in duplicate_names)}")
+    unknown_names = sorted(set(names) - set(REQUIRED_FIXTURES), key=str)
+    if unknown_names:
+        failures.append(f"unknown fixture names: {', '.join(str(x) for x in unknown_names)}")
+    missing_names = sorted(set(REQUIRED_FIXTURES) - set(names))
+    if missing_names:
+        failures.append(f"missing fixture names: {', '.join(missing_names)}")
+    by_name = {}
+    for fixture in fixtures:
+        name = fixture.get("name", "<missing>")
+        by_name.setdefault(name, fixture)
+        scope = fixture.get("policyScope")
+        if scope not in POLICY_SCOPES:
+            failures.append(f"{name}: unknown policyScope {scope!r}")
+        expected_scope = REQUIRED_FIXTURES.get(name)
+        if expected_scope and scope != expected_scope:
+            failures.append(f"{name}: policyScope must be {expected_scope}")
+        for field in ("actions", "protectedActions", "blockedActions"):
+            actions = fixture.get(field, ())
+            unknown_actions = set(actions) - KNOWN_ACTIONS
+            if unknown_actions:
+                failures.append(
+                    f"{name}: unknown {field}: {', '.join(sorted(unknown_actions))}")
         consent = set(fixture.get("perProjectConsent", ()))
         planned = set(fixture.get("actions", ())) | set(
             fixture.get("protectedActions", ()))
-        scope = fixture.get("policyScope")
-        for action in planned & PROTECTED_ACTIONS:
+        for action in sorted(planned & PROTECTED_ACTIONS):
             if scope != "video":
                 failures.append(f"{fixture['name']}: protected action outside video {action}")
                 continue
@@ -285,6 +348,8 @@ def check_contract(report):
                 failures.append(f"{fixture['name']}: unauthorized protected action {action}")
         if set(fixture.get("blockedActions", ())) & planned:
             failures.append(f"{fixture['name']}: blocked action planned")
+    if missing_names or duplicate_names or unknown_names:
+        return failures
     for name in ("read-only onboarding", "declined setup"):
         if by_name[name]["proofStarted"]:
             failures.append(f"{name} started a proof")

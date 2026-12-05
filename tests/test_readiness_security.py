@@ -260,6 +260,66 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         self.assertTrue(any("unauthorized protected action spend" in item
                             for item in failures))
 
+    def test_planner_rejects_unknown_requested_actions(self):
+        with self.assertRaisesRegex(ValueError, "Unknown requested action"):
+            onboarding_policy.plan_video(
+                "interview",
+                None,
+                {"speechRoute": "foundry"},
+                requested_actions={"unregistered-action"},
+            )
+
+    def test_checker_rejects_bogus_scope_and_unknown_actions(self):
+        report = onboarding_policy.smoke_contract()
+        target = next(fixture for fixture in report["fixtures"]
+                      if fixture["name"] == "per-video override")
+        target["policyScope"] = "fixture-claimed-admin"
+        target["actions"].append("unregistered-action")
+        target["blockedActions"].append("another-unregistered-action")
+        failures = onboarding_policy.check_contract(report)
+        self.assertTrue(any("unknown policyScope" in item for item in failures))
+        self.assertTrue(any("unknown actions" in item for item in failures))
+        self.assertTrue(any("unknown blockedActions" in item for item in failures))
+
+    def test_checker_requires_exact_fixture_name_matrix(self):
+        original = onboarding_policy.smoke_contract()
+        added = dict(original)
+        added["fixtures"] = [
+            *original["fixtures"],
+            dict(original["fixtures"][0]),
+        ]
+        failures = onboarding_policy.check_contract(added)
+        self.assertTrue(any("duplicate fixture names" in item for item in failures))
+
+        missing = dict(original)
+        missing["fixtures"] = [
+            fixture for fixture in original["fixtures"]
+            if fixture["name"] != "declined setup"
+        ]
+        failures = onboarding_policy.check_contract(missing)
+        self.assertTrue(any("missing fixture names: declined setup" in item
+                            for item in failures))
+
+        renamed = dict(original)
+        renamed["fixtures"] = [
+            dict(fixture) for fixture in original["fixtures"]
+        ]
+        renamed["fixtures"][0]["name"] = "unregistered-fixture"
+        failures = onboarding_policy.check_contract(renamed)
+        self.assertTrue(any("unknown fixture names" in item for item in failures))
+        self.assertTrue(any("missing fixture names" in item for item in failures))
+
+    def test_checker_requires_fixture_scope_matrix(self):
+        report = onboarding_policy.smoke_contract()
+        target = next(fixture for fixture in report["fixtures"]
+                      if fixture["name"] == "saved defaults")
+        target["policyScope"] = "video"
+        failures = onboarding_policy.check_contract(report)
+        self.assertTrue(any(
+            "saved defaults: policyScope must be defaults" in item
+            for item in failures
+        ))
+
     def test_checker_rejects_foundry_synthesis_without_every_consent(self):
         report = onboarding_policy.smoke_contract()
         target = next(fixture for fixture in report["fixtures"]
