@@ -63,7 +63,7 @@ class ReadinessSecurity(unittest.TestCase):
         for normal in (readiness, voice):
             self.assertIsNone(forbidden.search(normal))
         self.assertIn("`az login`", operator)
-        self.assertIn("handles Entra credentials internally", voice)
+        self.assertIn("handles credentials internally", voice)
         self.assertIn("does not expose a token", voice)
         self.assertIn("documented authorized connector", voice)
 
