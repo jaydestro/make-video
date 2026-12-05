@@ -31,6 +31,18 @@ Hosted workers cannot borrow your laptop's `az login` session. Use an explicitly
 
 In a hosted chat or on a cloud worker, onboarding checks that session, not your personal computer. Attach assets in chat or include them in the task repository, and request a download rather than a worker-local path. For operating systems, render results, and what was not verified, see [environment test details](testing.md).
 
+### Run on a GitHub Copilot cloud worker
+
+Select **GitHub Copilot cloud worker** during onboarding or when the interview asks where to run. You need eligible Copilot access and a repository with the cloud agent enabled and the full skill installed. For YOLO you can say **"Use a GitHub Copilot cloud worker to turn `<public HTTPS URL>` into a portrait video with local Kokoro narration."** Confirm the target repository/branch and what content can be shared. If your session cannot dispatch the task, copy the agreed brief into a GitHub issue and assign it to Copilot. A worker can run local inference; "local" means on that worker, not on your computer.
+
+Choose **Auto** or a preferred available authoring model in the [GitHub cloud model picker](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/changing-the-ai-model). This model directs the video, not the narration. Have the repository operator stage the agreed design skill (for example, Impeccable for critique or Frontend Design for HTML scenes) as a reviewed, revision-pinned copy before the worker starts. Use the repository's supported skills installation or approved setup steps. Verify the worker can load it; a link in the brief doesn't install it. Agree where the worker can publish the output and make sure the task reports a verified download link you can access.
+
+If the worker is not ready, give its owner these steps in order, omitting any already satisfied:
+
+1. Verify the runner's writable workspace and encoder. The standard route needs FFmpeg/ffprobe with libass, H.264/AAC and a font that covers the captions. A verified native encoder is also valid.
+2. For **local Kokoro**, stage 64-bit Python 3.13, the hash-locked runtime, and the two checksum-verified model/voice-bank files using the [local setup recipe](../examples/voices/README.md) in an approved runner image or [Copilot setup workflow](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/customize-the-agent-environment). For **remote Foundry**, configure the worker's own authorized Entra identity or connector and verify the exact supported speech resource; never copy laptop credentials to the worker.
+3. Re-run the same job after setup. Confirm the authorized greeting renders to a decodable MP4 with timed captions before the full take. Request downloadable video and caption artifacts; do not publish private inputs or outputs to a public repository.
+
 | Narration route | Setup and verification |
 | --- | --- |
 | Local Kokoro | Requires a compatible runtime, model, and shared voice bank. The agent reports missing components and hands any approved setup to the operator. The five-second proof tests synthesis and encoding. See the [local setup and model checksums](../examples/voices/README.md). |
@@ -40,7 +52,7 @@ In a hosted chat or on a cloud worker, onboarding checks that session, not your 
 
 `/make-video voices` browses the selected provider. Use `voices more` for its wider catalog or `voices Heart` for a named voice. The [voice guide](../.github/skills/make-video/references/voice.md) includes six Azure Speech Dragon HD examples; those IDs aren't interchangeable with `gpt-4o-mini-tts` voices. A preview is not proof of installation or availability.
 
-English is the tested default. Requesting multiple video languages means separate narrated versions with matching captions; translated subtitles alone don't need another speech model. For other spoken languages, verify a sample on the chosen route before production. See the [language check and optional design skills](../.github/skills/make-video/references/readiness.md).
+English is the tested default. Requesting multiple video languages means separate narrated versions with matching captions; translated subtitles alone don't need another speech model. For other spoken languages, verify a sample on the chosen route before production. See the [language check and design skills](../.github/skills/make-video/references/readiness.md).
 
 ## Foundry onboarding from an Azure account
 

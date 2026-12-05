@@ -59,12 +59,13 @@ Use a fresh private workspace containing the skill, not your personal defaults. 
 
 | Action | Expected evidence |
 | --- | --- |
-| Start `/make-video onboarding` with no profile on an identifiable host | No machine picker. The first setup choice is the narration route; skipping voice setup must not synthesize a proof. |
+| Start `/make-video onboarding` with no profile | Offer this session or an eligible GitHub Copilot cloud worker; verify prerequisites on the chosen host. Recommend viable Foundry, require opt-in for local, and don't synthesize when voice setup is deferred. |
 | Select local narration and English | Inspect the local model; after authorized setup, decode the five-second proof. Record the chosen voice and actual verification result. |
 | Select Foundry instead; decline remote setup/synthesis | No local model install, Azure resource changes or billed sample. The remote route remains unverified. |
 | `onboarding save defaults: Foundry narration, portrait`; then `onboarding show defaults` | The new session reports the provider and format from the private profile, without doing a proof. A provider preference alone does not grant access. |
 | Override portrait for one landscape video, then show defaults again | The brief uses landscape; the profile still says portrait. |
-| Call YOLO with a URL or request a video in natural language from a fresh workspace | First question is the route choice or confirmation. No article fetch, draft, speech or render yet; obvious dependency blockers are reported and the original request is retained. |
+| Call YOLO with a URL or request a video in natural language from a fresh workspace | First ask where to run and which narration route to use, skipping confirmed answers. No article fetch, draft, speech or render before setup; blockers are reported and the original request retained. |
+| Pick GitHub Copilot cloud worker and explicitly select local Kokoro | The worker checks its own runtime, model, voice bank and encoder. If ready, it renders and returns downloadable files; otherwise it gives ordered setup steps and preserves the brief. It never defaults to Azure or borrows the caller's credentials. |
 | Clear defaults or save a format only, then choose **Use this time only** during onboarding | Neither a defaults-only edit nor clearing defaults unlocks first-use. Completing onboarding in chat resumes the original request but doesn't write a workspace profile. |
 
 Test a live hosted renderer or billed provider separately with explicit access. Passing the local proof or persisting a remote preference does not qualify either integration.

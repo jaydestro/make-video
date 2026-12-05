@@ -2,6 +2,13 @@
 
 Version numbers below refer to published Claude Code plugin releases unless marked unreleased. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
+## 1.2.12
+
+- Require host-specific onboarding before the first interview or YOLO video and keep the original request when setup is blocked.
+- Check Azure OpenAI and Azure Speech separately, preserve the selected speech model, and verify the renderer instead of assuming FFmpeg is installed.
+- Offer GitHub Copilot cloud execution separately from narration. Recommend a verified remote Foundry route and require an explicit choice for local synthesis.
+- Make constrained article output safe for non-UTF-8 consoles and document tested authoring, narration and renderer options.
+
 ## 1.2.11
 
 - Added a deterministic onboarding/defaults policy smoke contract that proves declined setup, defaults commands, overrides, route retention, revision preservation, protected-action blocking and URL-only YOLO boundaries without external effects.
