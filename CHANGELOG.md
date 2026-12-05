@@ -2,6 +2,13 @@
 
 Version numbers below refer to published Claude Code plugin releases. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
+## 1.2.7
+
+- Made the standalone Kokoro dependency lock inspectable and retained its lock-export command. The setup now requires hash-verified wheels and documents the asset review process.
+- Restored Intel macOS Kokoro support with a separately pinned ONNX Runtime and transitive dependencies.
+- Added opt-in Linux and Intel macOS Kokoro synthesis smoke tests and an Intel macOS locked-runtime check.
+- Isolated Kokoro loads from later replacement of the original assets using private verified staging.
+
 ## 1.2.1
 
 - Made Foundry API-key authentication strictly opt-in: the agent uses Microsoft Entra ID unless the user specifies a key, and never offers, infers or falls back to one.

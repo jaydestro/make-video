@@ -17,14 +17,16 @@ All six are 24 kHz mono, signed 16-bit PCM, at the model's normal speed. The hel
 
 The commands in this section are for a separately authorized operator, not discovery or a video job. Approve the host, package and model sources, destination and downloads first. If setup is declined, leave the host unchanged.
 
-From the repository root, use 64-bit CPython **3.13** (gallery rendered with 3.13.14). The examples use a virtual environment and download **two** assets into the ignored `.local/kokoro` directory. Do not commit the environment, model, or style bank. Internet access is needed for this installation only.
+From the repository root, use 64-bit CPython **3.13** (gallery rendered with 3.13.14). The lock selects ONNX Runtime 1.23.2 on Intel macOS 13+ and 1.32.0 on the other documented platforms. The examples use a fresh virtual environment and download **two** assets into the ignored `.local/kokoro` directory. The commands assume `.local/kokoro/env` does not exist; pip does not reverify already-installed packages. Do not commit the environment, model, or style bank. Internet access is needed for this installation only.
+
+Each synthesis stages a verified snapshot and needs about 354 MB of free temporary disk space, about 28 MB of additional bank memory, and extra startup I/O. The snapshot isolates later changes to the original files, but a same-account or privileged process can still change staged paths before Kokoro opens them; use a private account and protected temporary directory.
 
 **Windows (PowerShell)**
 
 ```powershell
 py -3.13 -m venv .local\kokoro\env
 & .\.local\kokoro\env\Scripts\Activate.ps1
-python -m pip install --require-hashes -r examples\voices\requirements.lock
+python -m pip install --require-hashes --only-binary=:all: -r examples\voices\requirements.lock
 $dir = '.local\kokoro\model-files-v1.1'
 $url = 'https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1'
 New-Item -ItemType Directory -Force $dir | Out-Null
@@ -42,7 +44,7 @@ If PowerShell activation is disabled, substitute `& .\.local\kokoro\env\Scripts\
 ```sh
 python3.13 -m venv .local/kokoro/env
 . .local/kokoro/env/bin/activate
-python -m pip install --require-hashes -r examples/voices/requirements.lock
+python -m pip install --require-hashes --only-binary=:all: -r examples/voices/requirements.lock
 dir=.local/kokoro/model-files-v1.1
 url=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1
 mkdir -p "$dir"
@@ -75,5 +77,6 @@ python examples/voices/synthesize.py --gallery --out-dir .local/auditions/assets
 
 - **Model:** Hexgrad publishes [Kokoro-82M v1.0](https://huggingface.co/hexgrad/Kokoro-82M), with weights under [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). Its model card describes the training data and attributes third-party datasets.
 - **Local runtime:** [thewh1teagle/kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) is an [MIT-licensed wrapper](https://github.com/thewh1teagle/kokoro-onnx/blob/main/LICENSE); it supplies the [ONNX conversion and packaged voice styles](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.1). Its code license is not a license to a person's voice.
+- **Speech frontend:** The locked [phonemizer](https://github.com/bootphon/phonemizer) is GPL-3.0-or-later, and its eSpeak NG backend has GPLv3 licensing. Review these and other dependency notices before redistribution.
 - **Voice provenance:** The six IDs above correspond to published [Hexgrad voice styles](https://huggingface.co/hexgrad/Kokoro-82M/tree/main/voices), selected unmodified from that release's style bank. No reference recording, voice cloning, or hosted speech provider was used for these clips. The [voice catalog](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md) gives locales, traits, quality estimates, and some training-data details; it does not identify individual performers or provide individual releases for these six English voices. Do not infer identity, consent, or endorsement from a style name or the model license.
 - **Explore:** Browse the catalog for more languages and [listen to upstream samples](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/SAMPLES.md). This helper intentionally lists and renders English styles only.

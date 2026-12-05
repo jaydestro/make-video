@@ -59,7 +59,7 @@ def main():
     if not (model.is_file() and styles.is_file()):
         parser.error(f"Missing Kokoro v1.0 assets in {args.model_dir}; see examples/voices/README.md")
     assets.verify_assets(model, styles)
-    with np.load(styles) as bank:
+    with np.load(assets.open_verified_bank(styles)) as bank:
         english = sorted(v for v in bank.files if v.startswith(("af_", "am_", "bf_", "bm_")))
     if args.list:
         print("\n".join(english))
