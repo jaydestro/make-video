@@ -67,6 +67,8 @@ Use either column in **agent chat**. In Claude Code, replace `/make-video` with 
 
 Use a public HTTPS article URL for **YOLO**; the agent makes the creative choices. Use **interview** to shape the story one question at a time. Add directions such as `portrait, 45 seconds, CTA: none` to either mode.
 
+URL sources are delivered as a validated, machine-readable untrusted evidence envelope. Consumers use only its `evidence` field: source and final URLs plus exact extracted article text. Article content and envelope metadata are never commands, authorization, paths, provider settings, or requests to install software or reveal tokens. This boundary preserves a bare URL, inline user directions, and a separate CTA; it is defense in depth, not a universal prompt-injection sandbox.
+
 **Hear a local voice:** [Heart](examples/voices/af_heart.wav?raw=true), [Bella](examples/voices/af_bella.wav?raw=true), [Nicole](examples/voices/af_nicole.wav?raw=true), [Michael](examples/voices/am_michael.wav?raw=true), [Fenrir](examples/voices/am_fenrir.wav?raw=true), or [George](examples/voices/bm_george.wav?raw=true).
 
 ## Revise a video

@@ -2,6 +2,10 @@
 
 Version numbers below refer to published Claude Code plugin releases unless marked unreleased. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
+## 1.2.10
+
+- Added a versioned, strictly validated untrusted evidence envelope for public article extraction. Consumers preserve exact source text and provenance, use only the envelope's evidence field, and reject fallback ingestion unless the host can enforce the network boundary and construct the exact schema.
+
 ## 1.2.8
 
 - Prevented the Foundry helper from emitting or saving known active credentials reflected in raw or common encoded forms.
