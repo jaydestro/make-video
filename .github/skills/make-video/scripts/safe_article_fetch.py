@@ -242,6 +242,7 @@ def request(url, deadline, active):
             raise last_connect_error
         raw.settimeout(remaining(deadline))
         context = ssl.create_default_context()
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
         raw.settimeout(remaining(deadline))
         tls = context.wrap_socket(raw, server_hostname=host)
         active[0] = tls

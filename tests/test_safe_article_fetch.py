@@ -4,6 +4,7 @@ import io
 import os
 from pathlib import Path
 import socket
+import ssl
 import threading
 import time
 import unittest
@@ -89,6 +90,12 @@ class SafeArticleFetchTests(unittest.TestCase):
             net.sockets[0][1].close.assert_called_once()
             self.assertEqual(net.sockets[1][1].connect.call_args.args[0], record("8.8.8.8")[4])
             net.context.wrap_socket.assert_called_once_with(net.sockets[1][1], server_hostname="example.com")
+
+    def test_tls_rejects_legacy_protocols_with_permissive_host_defaults(self):
+        with OfflineNetwork() as net:
+            net.context.minimum_version = ssl.TLSVersion.TLSv1
+            fetcher.fetch("https://example.com/")
+            self.assertEqual(net.context.minimum_version, ssl.TLSVersion.TLSv1_2)
 
     def test_public_https_port_and_fragment_remain_supported(self):
         with OfflineNetwork([[record("8.8.8.8", 8443)]]) as net:
