@@ -1107,9 +1107,25 @@ class FoundryHelper(unittest.TestCase):
             foundry.os.environ.pop(variable, None)
             code, _, err = self.invoke(args)
         self.assertEqual(code, 1)
-        self.assertIn(variable, err)
+        self.assertNotIn(variable, err)
+        self.assertIn("selected", err)
         self.assert_no_requests()
         self.assertFalse(self.output.exists())
+
+    def test_key_auth_failures_do_not_echo_custom_variable_names(self):
+        synthetic = "SYNTHETIC_KEY_VALUE_0123456789"
+        for value in (None, "short"):
+            with self.subTest(present=value is not None), \
+                 mock.patch.dict(foundry.os.environ, {foundry.KEY_ENV: synthetic}):
+                foundry.os.environ.pop(synthetic, None)
+                if value is not None:
+                    foundry.os.environ[synthetic] = value
+                code, out, err = self.invoke(self.key_command(extra=("--api-key-env", synthetic)))
+                self.assertEqual(code, 1)
+                self.assertNotIn(synthetic, out + err)
+                self.assertIn("selected", err)
+                self.assert_no_requests()
+                self.assertFalse(self.output.exists())
 
     def test_key_auth_rejects_missing_key_untrusted_endpoint_and_mixed_auth_before_requests(self):
         cases = [
@@ -1163,6 +1179,20 @@ class FoundryHelper(unittest.TestCase):
             code, out, err = self.invoke(["doctor", "--auth", "key", "--api-key-env", variable])
         self.assertEqual((code, err), (0, ""))
         self.assertEqual(json.loads(out)["api_key"]["environment_variable"], variable)
+        self.assert_no_requests()
+
+    def test_doctor_does_not_echo_an_unset_custom_variable_name(self):
+        synthetic = "SYNTHETIC_KEY_VALUE_0123456789"
+        with mock.patch.dict(foundry.os.environ, {foundry.KEY_ENV: synthetic}):
+            foundry.os.environ.pop(synthetic, None)
+            code, out, err = self.invoke(["doctor", "--auth", "key", "--api-key-env", synthetic])
+        self.assertEqual(code, 1)
+        self.assertNotIn(synthetic, out + err)
+        report = json.loads(out)
+        self.assertFalse(report["api_key"]["present"])
+        self.assertIsNone(report["api_key"]["environment_variable"])
+        self.assertTrue(report["api_key"]["name_withheld"])
+        self.assertIn("selected", report["api_key"]["action"])
         self.assert_no_requests()
 
     def test_doctor_withholds_environment_name_when_it_contains_the_key(self):
@@ -2104,9 +2134,9 @@ class PosixExecutableDiscovery(unittest.TestCase):
                 self.assertIn(ARM_SECRET.encode(), run.call_args.kwargs["input"])
 
     def test_unsafe_entries_only_fail_closed(self):
-        for path in (os.pathsep.join(("", ".", "bin/..", str(self.cwd))), "", None):
+        for path in (os.pathsep.join(("", ".", "bin/..", str(self.cwd))), ""):
             with self.subTest(path=path), \
-                 mock.patch.dict(foundry.os.environ, {} if path is None else {"PATH": path}, clear=True), \
+                 mock.patch.dict(foundry.os.environ, {"PATH": path}, clear=True), \
                  mock.patch.object(foundry.subprocess, "run") as run:
                 self.assertIsNone(foundry.credential_executable("az"))
                 self.assertIsNone(foundry.credential_executable("curl"))
@@ -2119,6 +2149,20 @@ class PosixExecutableDiscovery(unittest.TestCase):
                     )
                 self.assertNotIn(ARM_SECRET, str(error.exception))
                 run.assert_not_called()
+
+    def test_unset_path_uses_safe_absolute_default_directories(self):
+        unsafe = ("", ".", "bin", str(self.cwd))
+        with mock.patch.dict(foundry.os.environ, {}, clear=True), \
+             mock.patch.object(foundry.os, "defpath", os.pathsep.join((*unsafe, str(self.first), str(self.second)))):
+            for name in ("az", "curl"):
+                self.assertEqual(foundry.credential_executable(name), str(self.first / name))
+            with mock.patch.object(foundry.subprocess, "run", return_value=completed({"token": "synthetic"})) as run:
+                foundry.run_az(["account", "get-access-token"], "Azure CLI failed.")
+                self.assertEqual(run.call_args.args[0][0], str(self.first / "az"))
+        with mock.patch.dict(foundry.os.environ, {}, clear=True), \
+             mock.patch.object(foundry.os, "defpath", os.pathsep.join(unsafe)):
+            for name in ("az", "curl"):
+                self.assertIsNone(foundry.credential_executable(name))
 
     def test_each_unsafe_entry_is_ignored_before_a_trusted_directory(self):
         for entry, fixture in (("", self.cwd), (".", self.cwd), ("bin/..", self.cwd), (str(self.cwd), self.cwd)):

@@ -90,14 +90,17 @@ def credential_executable(name):
         suffixes = [suffix.lower() for suffix in
                     (os.environ.get("PATHEXT") or ".COM;.EXE;.BAT;.CMD").split(os.pathsep)
                     if suffix.lower() in allowed]
-    for entry in os.environ.get("PATH", "").split(os.pathsep):
+    configured_path = os.environ.get("PATH")
+    default_path = configured_path is None and os.name != "nt"
+    search_path = os.defpath if default_path else (configured_path or "")
+    for entry in search_path.split(os.pathsep):
         if os.name == "nt" and len(entry) >= 2 and entry[0] == entry[-1] == '"':
             entry = entry[1:-1]
         if not entry:
             continue
         path = Path(entry)
         if not path.is_absolute():
-            if os.name == "nt":
+            if os.name == "nt" or default_path:
                 continue
             path = cwd / path
         try:
@@ -406,10 +409,10 @@ def openai_endpoint(properties):
         ):
             raise FoundryError("Setup needed: account has no usable OpenAI endpoint or custom subdomain.")
         endpoint = f"https://{subdomain}.openai.azure.com"
-    return canonical_foundry_endpoint(endpoint)
+    return trusted_endpoint(endpoint)
 
 
-def canonical_foundry_endpoint(endpoint):
+def trusted_endpoint(endpoint):
     if not isinstance(endpoint, str) or not re.fullmatch(
         r"https://[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.openai\.azure\.com/?",
         endpoint, flags=re.IGNORECASE,
@@ -436,12 +439,14 @@ def read_api_key(name, known_markers=None):
     key = os.environ.get(name, "")
     remember_credential(known_markers, key)
     if not key:
+        hint = KEY_ENV if name == KEY_ENV else "the selected API-key environment variable"
         raise FoundryError(
-            f"Set {name} privately in this environment, or refer the blocker to the operator. "
+            f"Set {hint} privately in this environment, or refer the blocker to the operator. "
             "Never paste keys into chat. Nothing was requested."
         )
     if not re.fullmatch(r"[\x21-\x7e]{16,512}", key):
-        raise FoundryError(f"{name} does not contain a usable API key value. Nothing was requested.")
+        hint = KEY_ENV if name == KEY_ENV else "The selected API-key environment variable"
+        raise FoundryError(f"{hint} does not contain a usable API key value. Nothing was requested.")
     return key
 
 
@@ -594,13 +599,15 @@ def doctor(render_tools=False, auth="entra", key_env=KEY_ENV, known_markers=None
         if present:
             remember_credential(markers, key_value)
             remember_credential(known_markers, key_value)
-        name_withheld = contains_credential(key_env.encode("utf-8"), markers)
+        name_withheld = ((not present and key_env != KEY_ENV)
+                         or contains_credential(key_env.encode("utf-8"), markers))
         report["api_key"] = {"environment_variable": None if name_withheld else key_env, "present": present,
                              "note": "Presence only; the value is never printed or validated against Azure."}
         if name_withheld:
             report["api_key"]["name_withheld"] = True
         if not present:
-            report["api_key"]["action"] = (f"Set {key_env} privately in this environment, or refer "
+            hint = KEY_ENV if key_env == KEY_ENV else "the selected API-key environment variable"
+            report["api_key"]["action"] = (f"Set {hint} privately in this environment, or refer "
                                            "the blocker to the operator. Never paste keys into chat.")
         cli["required_for_key_auth"] = False
         auth_ready = present
@@ -756,8 +763,8 @@ def synthesize(args, known_markers=None):
                 if args.account_id or not args.endpoint:
                     raise FoundryError("Key auth uses --endpoint https://NAME.openai.azure.com instead of --account-id.")
                 validate_deployment(args.deployment)
-                endpoint = canonical_foundry_endpoint(args.endpoint)
-                credential = read_api_key(args.env_name, known_markers)
+                endpoint = trusted_endpoint(args.endpoint)
+                credential = read_api_key(args.api_key_env, known_markers)
                 headers = {"api-key": credential}
             else:
                 if args.endpoint or not args.account_id:
@@ -781,7 +788,7 @@ def synthesize(args, known_markers=None):
                 raise FoundryError("Narration text contains the active credential. Nothing was requested.")
             arguments = (
                 args.account_id, args.endpoint, args.deployment, args.voice, args.api_version,
-                args.env_name, args.text_file, args.out,
+                args.api_key_env, args.text_file, args.out,
             )
             if any(contains_credential(str(value).encode("utf-8"), markers)
                    for value in arguments if value is not None):
@@ -885,7 +892,7 @@ def main(argv=None):
     for target in (diagnose, say):
         target.add_argument("--auth", choices=("entra", "key"), default="entra",
                             help="Microsoft Entra ID via Azure CLI (default, recommended) or an API key")
-        target.add_argument("--api-key-env", dest="env_name", metavar="API_KEY_ENV", default=KEY_ENV,
+        target.add_argument("--api-key-env", default=KEY_ENV,
                             help="Key auth: environment variable holding the key (default: %(default)s); never printed")
     say.add_argument("--endpoint", help="Key auth: account endpoint https://NAME.openai.azure.com")
     say.add_argument("--voice", default="alloy", help="Built-in voice ID (default: alloy); service validates availability")
@@ -900,7 +907,7 @@ def main(argv=None):
     known_markers = set()
     try:
         if args.command == "doctor":
-            return doctor(args.render_tools, args.auth, args.env_name, known_markers)
+            return doctor(args.render_tools, args.auth, args.api_key_env, known_markers)
         if args.command == "check":
             inspect_target(args.account_id, args.deployment, known_markers=known_markers)
         else:
