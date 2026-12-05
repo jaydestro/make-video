@@ -611,6 +611,25 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         self.assertIn("resume-video", plan["actions"])
         self.assertIn("synthesize", plan["blockedActions"])
 
+    def test_theme_defaults_yolo_override_and_revision_precedence(self):
+        url = "https://example.com/article"
+        saved = onboarding_policy.apply_defaults(
+            {"speechRoute": "local"}, "save", {"themePack": "azure-cosmos-db"})
+        profile = saved["profile"]
+        self.assertEqual(self.returning_video(profile)["resolvedPreferences"]["themePack"],
+                         "azure-cosmos-db")
+        override = onboarding_policy.plan_video(
+            "yolo", url, profile, overrides={"themePack": "neutral"},
+            onboarding_marker=self.MARKER)
+        self.assertEqual(override["resolvedPreferences"]["themePack"], "neutral")
+        self.assertEqual(override["preferenceSources"]["themePack"], "per-video")
+        revision = onboarding_policy.plan_video(
+            "revision", url, profile, existing_brief={"themePack": "original-brand"})
+        self.assertEqual(revision["resolvedPreferences"]["themePack"], "original-brand")
+        self.assertEqual(profile["themePack"], "azure-cosmos-db")
+        self.assertEqual(self.returning_video({"speechRoute": "local"})[
+            "resolvedPreferences"]["themePack"], "neutral")
+
     def test_visual_route_change_keeps_speech_and_replaces_only_visual_choice(self):
         profile = {"speechRoute": "azure-speech", "speechModel": "MAI-Voice-2",
                    "visualRoute": "foundry", "visualModel": "selected-visual"}
@@ -618,6 +637,23 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         self.assertEqual(plan["resolvedPreferences"]["visualRoute"], "host")
         self.assertNotIn("visualModel", plan["resolvedPreferences"])
         self.assertEqual(plan["resolvedPreferences"]["speechModel"], "MAI-Voice-2")
+
+    def test_yolo_can_match_article_without_applying_workspace_branding(self):
+        profile = onboarding_policy.apply_defaults(
+            {"speechRoute": "local", "themePack": "azure-cosmos-db"},
+            "save", {"yoloThemeSource": "source"})["profile"]
+        url = "https://example.com/article"
+        yolo = onboarding_policy.plan_video(
+            "yolo", url, profile, onboarding_marker=self.MARKER)
+        explicit = onboarding_policy.plan_video(
+            "yolo", url, profile, overrides={"themePack": "neutral"},
+            onboarding_marker=self.MARKER)
+        self.assertEqual(yolo["resolvedPreferences"]["yoloThemeSource"], "source")
+        self.assertNotIn("themePack", yolo["resolvedPreferences"])
+        self.assertNotIn("themePack", yolo["preferenceSources"])
+        self.assertEqual(explicit["resolvedPreferences"]["themePack"], "neutral")
+        self.assertEqual(self.returning_video(profile)["resolvedPreferences"]["themePack"],
+                         "azure-cosmos-db")
 
     def test_returning_yolo_url_skips_setup_and_honors_consent(self):
         plan = onboarding_policy.plan_video(

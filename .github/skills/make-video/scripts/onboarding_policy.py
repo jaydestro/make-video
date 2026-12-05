@@ -9,6 +9,8 @@ SKILL_DEFAULTS = {
     "orientation": "both",
     "targetLength": "standard",
     "captionStyle": "burned-and-clean",
+    "themePack": "neutral",
+    "yoloThemeSource": "workspace",
 }
 PREFERENCE_FIELDS = frozenset({
     "authoringModel",
@@ -17,6 +19,8 @@ PREFERENCE_FIELDS = frozenset({
     "voice",
     "visualRoute",
     "visualModel",
+    "themePack",
+    "yoloThemeSource",
     "orientation",
     "narrationLanguage",
     "captionLanguage",
@@ -187,6 +191,10 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
         raise ValueError("Revision requires existingBrief settings")
     values, sources = resolve_preferences(
         profile, overrides, existing_brief if mode == "revision" else None)
+    if (mode == "yolo" and values["yoloThemeSource"] == "source"
+            and sources["themePack"] != "per-video"):
+        values.pop("themePack")
+        sources.pop("themePack")
     consent = set(per_project_consent or ())
     if consent - PERMISSION_FIELDS:
         raise ValueError(f"Unknown consent field: {', '.join(sorted(consent - PERMISSION_FIELDS))}")

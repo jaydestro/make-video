@@ -17,6 +17,7 @@ Read the user's request, not just slash-command arguments. A skill picker select
 | --- | --- |
 | `help` | Return only the [keyword glossary](#keyword-glossary) and stop. Do not start intake, look up projects or defaults, run a proof, or render anything. |
 | `onboarding` or "check video readiness" | Follow the [workspace setup interview](references/readiness.md). Inspect this host, help the user choose preferences, and prove only the selected, authorized route. Show/save/clear defaults alone never runs a proof. |
+| `theme-pack`, `theme-pack create [short/full]`, or "create a theme pack" | Follow [theme packs](references/theme-packs.md). List or create a visual brief only; no media, provider or readiness action. |
 | `voices`, `voices more` or `voices <name>` | Follow the readiness reference for the chosen narration provider. If no provider was chosen or saved, ask local or Foundry first. Browse only; do not install or synthesize. |
 | `foundry` or "Set up Foundry for narration" without a video request | Check the existing route and present the operator handoff for missing setup in the voice reference. Recheck after the operator acts; do not start an interview or synthesize a sample without permission. |
 | "I updated the handoff", "the handoff has been updated", or `update [path]` | Revise from the edited `HANDOFF.md` as described in the delivery reference. This takes precedence over URL detection or new-project intake. |
@@ -57,6 +58,8 @@ Type `/make-video` alone to choose **Full interview** or **YOLO**, or name the m
 | Automatic, after the URL | `authoring model: <name or ID>` | Request the model directing this video, not its voice. Honor it through the chosen host's picker or report that the request can't be applied. |
 | First use or a setup change | `onboarding` | Choose workspace defaults and check video readiness. If you start a video first, this step runs before the video. |
 | Workspace preferences | `onboarding show defaults` / `onboarding save defaults: <preferences>` / `onboarding clear defaults` | View, save, or clear preferences for future videos here. Does not change existing cuts. |
+| Visual preferences | `theme-pack` / `theme-pack create [short/full]` | List themes or create one from a product name or full brand standards. |
+| Automatic, after the URL | `theme pack: <name or ID>` | Apply a visual theme to just this video; `neutral` opts out of saved branding. |
 | Browse before choosing a voice | `voices` / `voices more` / `voices <name or ID>` | List, expand or look up voices for your chosen provider. Local Kokoro previews are not installed voices; Foundry choices depend on your model. |
 | Optional provider setup | `foundry` | Check Microsoft Foundry narration and hand missing setup to an authorized operator. Paid speech requires separate permission. |
 | Unfinished video | `resume <project>` | Continue where you left off. |

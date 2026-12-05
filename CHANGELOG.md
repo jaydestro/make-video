@@ -2,6 +2,10 @@
 
 Version numbers below refer to published Claude Code plugin releases unless marked unreleased. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
+## 1.2.13
+
+- Add theme packs for onboarding defaults and per-video visual direction, with an opt-in Azure Cosmos DB sample and short or full custom-pack creation.
+
 ## 1.2.12
 
 - Require host-specific onboarding before the first interview or YOLO video and keep the original request when setup is blocked.
