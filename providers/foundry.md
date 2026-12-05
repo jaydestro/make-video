@@ -6,7 +6,7 @@ Local models cost nothing per speech request and can run offline. Choose Foundry
 
 In agent chat, use **`/make-video foundry`** or say **"Set up Foundry for narration."** This configures the provider; paid speech still requires separate permission. Use `/make-video onboarding` when you also want the workspace readiness and narrated-video proof.
 
-For Foundry narration on your computer, install **Azure CLI** and sign in with **Microsoft Entra ID**. The bundled helper also needs **Python 3.10+**, with no extra Python packages. Azure CLI is `az`; GitHub CLI (`gh`), Azure Developer CLI (`azd`), Bicep, and local voice-model downloads are not required.
+For Foundry narration on your computer, we recommend **Microsoft Entra ID**: install **Azure CLI** and sign in. If your account allows key authentication, you can [use an API key](#use-an-api-key-instead) instead. The bundled helper also needs **Python 3.10+**, with no extra Python packages. Azure CLI is `az`; GitHub CLI (`gh`), Azure Developer CLI (`azd`), Bicep, and local voice-model downloads are not required.
 
 | Platform | Azure CLI setup |
 | --- | --- |
@@ -26,19 +26,35 @@ az account show --query "{subscription:name,id:id,tenant:tenantId}" --output jso
 
 Complete sign-in yourself in your approved browser. For a specific tenant, use `az login --tenant <tenant-id>`. On a headless host that permits interactive device sign-in, use `az login --use-device-code`. Never paste credentials or access tokens into chat. An existing valid login can be reused; do not log in again unnecessarily.
 
-If you have multiple subscriptions, onboarding asks which to use and passes its ID explicitly in later operations. A GitHub login is not an Azure login. A hosted worker cannot use your laptop's login: it needs its own approved Entra connection, such as a configured workload identity. An authenticated Azure MCP tool can handle management without local CLI login, but using this Python helper still requires the worker's authenticated Azure CLI.
+If you have multiple subscriptions, onboarding asks which to use and passes its ID explicitly in later operations. A GitHub login is not an Azure login. A hosted worker cannot use your laptop's login: it needs its own approved Entra connection, such as a configured workload identity, or an API key stored as a worker secret. An authenticated Azure MCP tool can handle management without local CLI login, but using this Python helper with Entra still requires the worker's authenticated Azure CLI.
+
+### Use an API key instead
+
+If your account allows key authentication and you prefer it, copy a key from the account's **Keys and Endpoint** page in the Azure portal. Set it in the environment that runs narration without saving it in shell history:
+
+```powershell
+# PowerShell 7
+$env:AZURE_OPENAI_API_KEY = Read-Host "API key" -MaskInput
+```
+
+```sh
+# macOS / Linux
+read -rs AZURE_OPENAI_API_KEY && export AZURE_OPENAI_API_KEY
+```
+
+Azure CLI isn't needed for key authentication. Never paste the key into chat; the agent records only that you chose a key and the variable name. Accounts with `disableLocalAuth: true`, including those onboarding creates for Entra, reject keys.
 
 ## What onboarding needs from you
 
 An Azure account alone is not enough. After sign-in, the agent discovers resources and asks only unanswered choices, one at a time:
 
 1. **Target:** tenant/subscription, reuse or create a Foundry account, and a region if creating one. Existing endpoints and deployment IDs are discovered rather than typed from memory.
-2. **Permission to fill the gaps:** the proposed account/deployment, model version, capacity, required role assignment and `Owner` tag if creating resources. An account plus a TTS deployment suffices; no project or voice agent is needed.
+2. **Permission to fill the gaps:** the proposed account/deployment, model version, capacity, authentication method (Entra recommended, or API key), required role assignment and `Owner` tag if creating resources. An account plus a TTS deployment suffices; no project or voice agent is needed.
 3. **Permission to test:** exact sample text ("Hello, world!" for onboarding), voice, expected cost and budget. This is separate from permission to provision and does not authorize full narration.
 
-The agent verifies provider registration, model availability, quota, network reachability and permissions. Provisioning requires resource-management access; inference requires `Cognitive Services OpenAI User` scoped to the account. Role assignments require separate RBAC permission. If you lack it, onboarding supplies the administrator with the principal, account scope and requested role; it does not ask everyone to become subscription Owner.
+The agent verifies provider registration, model availability, quota, network reachability and permissions. Provisioning requires resource-management access; inference with Entra requires `Cognitive Services OpenAI User` scoped to the account, while an API key needs no role. Role assignments require separate RBAC permission. If you lack it, onboarding supplies the administrator with the principal, account scope and requested role; it does not ask everyone to become subscription Owner.
 
-New accounts use `AIServices`, SKU `S0`, a custom subdomain and `disableLocalAuth: true`. Existing shared networking/authentication settings are not changed without separate approval. No key-based fallback is allowed. Saving preferences never saves a token or future spending permission.
+New accounts use `AIServices`, SKU `S0`, a custom subdomain and, unless you choose API-key auth, `disableLocalAuth: true`. Existing shared networking/authentication settings are not changed without separate approval. The agent never switches to a key on its own. Saving preferences never saves a key, token or future spending permission.
 
 ## Cross-platform helper
 
@@ -66,7 +82,15 @@ py .github\skills\make-video\scripts\foundry.py synthesize --account-id "<accoun
 
 On macOS/Linux use `python3` and forward-slash paths. Choose a voice supported by the selected model; `alloy` is an example, not a Speech HD voice. The approval flag records an operator decision for this invocation; it is **not a billing cap**. The helper uses Azure CLI to obtain an Entra token in memory, derives the OpenAI endpoint from ARM, sends one exact-text speech request, validates the WAV, and refuses to overwrite an existing take. It does not retry billed requests automatically. The CLI helper currently targets Azure public cloud and `gpt-4o-mini-tts`; use another explicitly verified route for other clouds or models.
 
-If a call fails, distinguish missing sign-in, incorrect tenant/subscription, missing deployment, inference-role propagation, network restrictions and quota. Do not fix a 403 by enabling key authentication or opening a shared account's firewall.
+With an API key, run `doctor --auth key`, then replace `--account-id` with the key options. `check` needs Entra, so confirm the deployment's model in the portal:
+
+```powershell
+py .github\skills\make-video\scripts\foundry.py synthesize --auth key --endpoint "https://<account>.openai.azure.com" --deployment "<deployment-name>" --voice alloy --text-file ".local\foundry-v1\text.txt" --out ".local\foundry-v1\narration.wav" --approve-synthesis
+```
+
+The helper reads the key from `AZURE_OPENAI_API_KEY` (or the variable named by `--api-key-env`), sends it only to the trusted `openai.azure.com` endpoint, and never prints it.
+
+If a call fails, distinguish missing sign-in, incorrect tenant/subscription, missing deployment, inference-role propagation, a rejected or disabled key, network restrictions and quota. Do not fix a 403 by enabling key authentication or opening a shared account's firewall without explicit approval.
 
 For the onboarding video in this checkout, pass the successful WAV to `py scripts\prereqs.py --wav <path>` (Unix: `python3 scripts/prereqs.py --wav <path>`). This bypasses Kokoro and creates a new five-second proof. Audio decode and video checks do not replace listening review; report each separately.
 
@@ -84,7 +108,7 @@ These are **Azure Speech** listening surfaces. A Speech HD voice or SSML style i
 ## Connect a Foundry deployment
 
 1. Select the Azure tenant, subscription, resource, region, calling identity and spend limit. Preselect **`gpt-4o-mini-tts`** for hosted narration; verify model availability, voice choices, quota and current [Azure OpenAI pricing](https://azure.microsoft.com/pricing/details/cognitive-services/openai-service/) first. If unavailable, explain the alternatives rather than switching regions or purchasing capacity.
-2. Reuse an existing compatible model deployment when possible. For new infrastructure follow **Set up Foundry for narration** in the skill. Use the resource's Azure OpenAI endpoint, the **deployment name**, Microsoft Entra authentication, and a scoped inference role. No keys belong in the repository or handoff.
+2. Reuse an existing compatible model deployment when possible. For new infrastructure follow **Set up Foundry for narration** in the skill. Use the resource's Azure OpenAI endpoint, the **deployment name**, and Microsoft Entra authentication with a scoped inference role (recommended), or an API key from an environment variable. Keys never belong in the repository or handoff.
 3. Before sending text, agree what can leave the machine and whether authorization covers an audition, full narration, or both. Follow the [text-to-speech quickstart](https://learn.microsoft.com/azure/ai-foundry/openai/text-to-speech-quickstart) for the deployed model's SDK/API version. Request a supported audio format, decode the file and verify speech before sending the full script. Align captions to the measured audio; do not assume the speech response contains word boundaries.
 4. Keep the billable deployment, voice, delivery settings, pronunciation decisions and estimated or reported usage in the private project. Preserve validated audio between retries.
 
