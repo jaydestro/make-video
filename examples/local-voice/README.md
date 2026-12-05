@@ -1,8 +1,7 @@
 # Make a new voice take without a cloud account
 
 This **optional** recipe uses CPU inference with Piper, no API key or GPU.
-The [offline printing demo](../../README.md#try-a-15-second-video-without-an-account) does not need
-Python, Piper or these downloads. The standalone skill never imports this helper.
+The standalone skill never imports this helper.
 
 **Before downloading:** obtain consent for a private virtual environment and
 downloads from PyPI and Hugging Face. Use 64-bit Python **3.11 or 3.12** and
