@@ -32,6 +32,8 @@ Onboarding asks where to make the video: **this session** or an eligible **GitHu
 
 The agent reports missing requirements before production or makes an authorized five-second “Hello, world!” proof. Choose **Save for this workspace** to reuse your defaults. For art direction, use a general-purpose model that can inspect images, not a coding-only model. GPT-6.2 Astra was used for [Moonshift v2](examples/moonshift/README.md); image generation, speech and encoding still depend on the host.
 
+Onboarding also asks for your default visual theme and whether YOLO should use that pack or match each article. Keep **Neutral**, try the [Azure Cosmos DB sample](.github/skills/make-video/references/theme-azure-cosmos-db.md), or create a custom pack. Short mode starts with just a product name; full mode accepts a brand guide or walks through the standards. Use the [reusable template](.github/skills/make-video/references/theme-pack-template.md) to prepare the details yourself.
+
 ## Make your first video
 
 In agent chat, give `yolo` a public article URL:
@@ -55,6 +57,9 @@ Use either column in **agent chat**. In Claude Code, replace `/make-video` with 
 | `/make-video yolo <URL> show setup` | “Make a video from `<URL>`, but let me choose the settings first.” |
 | `/make-video yolo <URL> CTA: <action or link>` | “Turn `<URL>` into a video and end by asking viewers to visit `<link>`.” |
 | `/make-video yolo <URL> authoring model: <name or ID>` | “Use `<model>` to make a video from `<URL>`.” |
+| `/make-video yolo <URL> theme pack: <name or ID>` | “Use the Azure Cosmos DB theme for this video.” |
+| `/make-video theme-pack` | “Show available visual themes.” |
+| `/make-video theme-pack create short [<product name>]` / `/make-video theme-pack create full` | “Create a theme from my product name” / “Create a theme from my brand standards.” |
 | `/make-video onboarding` | “Check whether this workspace is ready to make videos.” |
 | `/make-video onboarding show defaults` | “Show my saved video preferences.” |
 | `/make-video onboarding save defaults: <preferences>` | “Save portrait format as my preference for future videos here.” |
