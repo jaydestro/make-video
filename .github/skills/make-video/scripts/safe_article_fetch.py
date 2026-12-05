@@ -36,8 +36,8 @@ def remaining(deadline):
 
 
 def parse_url(url):
-    if not isinstance(url, str) or not url or re.search(r"[\x00-\x20\x7f\\]", url) or "#" in url:
-        raise FetchError("Invalid URL: whitespace, controls, backslashes and fragments are not allowed.")
+    if not isinstance(url, str) or not url or re.search(r"[\x00-\x20\x7f\\]", url):
+        raise FetchError("Invalid URL: whitespace, controls and backslashes are not allowed.")
     try:
         parts = urlsplit(url)
         if parts.scheme.lower() != "https" or not parts.netloc or not parts.hostname:
@@ -48,8 +48,9 @@ def parse_url(url):
             parts.netloc.startswith("[") and not re.fullmatch(r"\[[^]]+\](?::[0-9]+)?", parts.netloc)
         ):
             raise FetchError("Invalid URL authority.")
-        if parts.port not in (None, 443):
-            raise FetchError("Only HTTPS port 443 is allowed.")
+        port = parts.port if parts.port is not None else 443
+        if port < 1:
+            raise FetchError("Invalid HTTPS port.")
         host = parts.hostname.encode("idna").decode("ascii").lower()
         if "%" in host:
             raise FetchError("Scoped or escaped hostnames are not allowed.")
@@ -64,10 +65,13 @@ def parse_url(url):
             authority = host
         else:
             authority = f"[{host}]" if ip.version == 6 else host
+        if port != 443:
+            authority += f":{port}"
         path = quote(parts.path or "/", safe="/%:@!$&'()*+,;=-._~")
         query = quote(parts.query, safe="/%?:@!$&'()*+,;=-._~")
+        fragment = quote(parts.fragment, safe="/%?:@!$&'()*+,;=-._~")
         target = path + ("?" + query if query else "")
-        return urlunsplit(("https", authority, path, query, "")), host, authority, target
+        return urlunsplit(("https", authority, path, query, fragment)), host, authority, target, port
     except (ValueError, UnicodeError) as exc:
         raise FetchError(f"Invalid URL: {exc}") from exc
 
@@ -93,12 +97,12 @@ def validate_ip(address):
     return ip
 
 
-def resolve(host, deadline):
+def resolve(host, port, deadline):
     result = queue.Queue(maxsize=1)
 
     def lookup():
         try:
-            result.put((socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM), None))
+            result.put((socket.getaddrinfo(host, port, type=socket.SOCK_STREAM), None))
         except OSError as exc:
             result.put((None, exc))
 
@@ -114,7 +118,7 @@ def resolve(host, deadline):
     for family, socktype, proto, _, sockaddr in records:
         if family not in (socket.AF_INET, socket.AF_INET6) or socktype != socket.SOCK_STREAM:
             raise FetchError("DNS returned an unsupported address type.")
-        if sockaddr[1] != 443 or (family == socket.AF_INET6 and sockaddr[3] != 0):
+        if sockaddr[1] != port or (family == socket.AF_INET6 and sockaddr[3] != 0):
             raise FetchError("DNS returned an invalid destination.")
         ip = validate_ip(sockaddr[0])
         if (family == socket.AF_INET) != (ip.version == 4):
@@ -216,8 +220,8 @@ def extract(body, content_type):
 
 
 def request(url, deadline, active):
-    final_url, host, authority, target = parse_url(url)
-    addresses = resolve(host, deadline)
+    final_url, host, authority, target, port = parse_url(url)
+    addresses = resolve(host, port, deadline)
     raw = None
     try:
         last_connect_error = None
@@ -308,7 +312,7 @@ def fetch(url, timeout=TIME_LIMIT):
                     return
                 if hop == MAX_REDIRECTS:
                     raise FetchError("Too many redirects (maximum 5).")
-                if re.search(r"[\x00-\x20\x7f\\]", location) or "#" in location:
+                if re.search(r"[\x00-\x20\x7f\\]", location):
                     raise FetchError("Invalid redirect Location.")
                 current = urljoin(final_url, location)
             raise FetchError("Too many redirects.")
