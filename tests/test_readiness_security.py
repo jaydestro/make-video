@@ -190,9 +190,10 @@ class ReadinessSecurity(unittest.TestCase):
                     if isinstance(item, ast.Constant) and isinstance(item.value, str)
                 ))
         self.assertEqual(len(commands), 3)
-        self.assertTrue(any(command[:3] == ("rest", "--method", "GET") for command in commands))
-        self.assertTrue(any(command[:2] == ("account", "show") for command in commands))
-        self.assertTrue(any(command[:2] == ("account", "get-access-token") for command in commands))
+        self.assertEqual(
+            sorted(command[:2] for command in commands),
+            [("account", "get-access-token"), ("account", "show"), ("account", "show")],
+        )
 
 
 class ReadinessExecution(unittest.TestCase):

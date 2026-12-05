@@ -1,6 +1,16 @@
 # Changelog
 
-Version numbers below refer to published Claude Code plugin releases. Earlier skill changes are grouped by date rather than assigned retroactive versions.
+Version numbers below refer to published Claude Code plugin releases unless marked unreleased. Earlier skill changes are grouped by date rather than assigned retroactive versions.
+
+## 1.2.8
+
+- Prevented the Foundry helper from emitting or saving known active credentials reflected in raw or common encoded forms.
+- Restricted reported management metadata to expected scalar fields, refusing nested objects or arrays.
+- Made argument-parser failures generic, and added a stdin-only curl fallback for management checks when HTTPS or SOCKS proxy dependencies are unavailable.
+- Blocked credential-bearing executable lookup from the current directory; Windows requires absolute PATH entries, while POSIX retains explicitly configured non-current directories.
+- Restored safe POSIX default executable lookup when PATH is unset; an explicitly empty PATH still disables it.
+- Withheld unset custom key-variable names in `doctor` and used generic custom-key failure messages.
+- Documented read-only preflight proxy dependencies and TLS differences. Entra remains the default; API-key authentication remains opt-in.
 
 ## 1.2.7
 
