@@ -10,23 +10,40 @@ jobs:
     permissions:
       id-token: write
     steps:
+      - name: Check the Azure identity configuration
+        id: azure-config
+        if: github.repository == 'jaydestro/make-video' && (github.event_name == 'workflow_dispatch' || vars.AZURE_OIDC_ENABLED == 'true')
+        shell: bash
+        env:
+          CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          for id in "$CLIENT_ID" "$TENANT_ID" "$SUBSCRIPTION_ID"; do
+            if [[ ! "$id" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]; then
+              echo "::error::Set the three Azure identity IDs as secrets in the copilot environment."
+              exit 1
+            fi
+          done
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+
       - name: Sign in to Azure with GitHub OIDC
-        if: github.repository == 'jaydestro/make-video'
+        if: steps.azure-config.outputs.ready == 'true'
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         env:
           AZURE_CORE_OUTPUT: none
         with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Verify the Azure CLI session
-        if: github.repository == 'jaydestro/make-video'
+        if: steps.azure-config.outputs.ready == 'true'
         shell: bash
         env:
-          EXPECTED_CLIENT: ${{ vars.AZURE_CLIENT_ID }}
-          EXPECTED_TENANT: ${{ vars.AZURE_TENANT_ID }}
-          EXPECTED_SUBSCRIPTION: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          EXPECTED_CLIENT: ${{ secrets.AZURE_CLIENT_ID }}
+          EXPECTED_TENANT: ${{ secrets.AZURE_TENANT_ID }}
+          EXPECTED_SUBSCRIPTION: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
         run: |
           test "$(az account show --query user.type -o tsv)" = servicePrincipal
           test "$(az account show --query user.name -o tsv)" = "$EXPECTED_CLIENT"
