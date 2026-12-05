@@ -22,7 +22,7 @@ From the repository root, use 64-bit CPython **3.13** (gallery rendered with 3.1
 ```powershell
 py -3.13 -m venv .local\kokoro\env
 & .\.local\kokoro\env\Scripts\Activate.ps1
-python -m pip install -r examples\voices\requirements.txt
+python -m pip install --require-hashes -r examples\voices\requirements.lock
 $dir = '.local\kokoro\model-files-v1.1'
 $url = 'https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1'
 New-Item -ItemType Directory -Force $dir | Out-Null
@@ -40,7 +40,7 @@ If PowerShell activation is disabled, substitute `& .\.local\kokoro\env\Scripts\
 ```sh
 python3.13 -m venv .local/kokoro/env
 . .local/kokoro/env/bin/activate
-python -m pip install -r examples/voices/requirements.txt
+python -m pip install --require-hashes -r examples/voices/requirements.lock
 dir=.local/kokoro/model-files-v1.1
 url=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1
 mkdir -p "$dir"
