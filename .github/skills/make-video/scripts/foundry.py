@@ -75,15 +75,15 @@ def subscription_from_id(account_id):
 
 
 def credential_executable(name):
-    if os.name != "nt":
-        return shutil.which(name)
     if name not in ("az", "curl"):
         raise ValueError("Unsupported credential executable.")
     try:
         cwd = Path.cwd().resolve(strict=True)
     except (OSError, RuntimeError):
         return None
-    if name == "curl":
+    if os.name != "nt":
+        suffixes = [""]
+    elif name == "curl":
         suffixes = [".exe"]
     else:
         allowed = {".com", ".exe", ".bat", ".cmd"}
@@ -91,19 +91,23 @@ def credential_executable(name):
                     (os.environ.get("PATHEXT") or ".COM;.EXE;.BAT;.CMD").split(os.pathsep)
                     if suffix.lower() in allowed]
     for entry in os.environ.get("PATH", "").split(os.pathsep):
-        if len(entry) >= 2 and entry[0] == entry[-1] == '"':
+        if os.name == "nt" and len(entry) >= 2 and entry[0] == entry[-1] == '"':
             entry = entry[1:-1]
-        if not entry or not Path(entry).is_absolute():
+        if not entry:
             continue
+        path = Path(entry)
+        if not path.is_absolute():
+            if os.name == "nt":
+                continue
+            path = cwd / path
         try:
-            directory = Path(entry).resolve(strict=True)
+            directory = path.resolve(strict=True)
             if not directory.is_dir() or directory == cwd:
                 continue
             for suffix in suffixes:
-                candidate = directory / (name + suffix)
+                candidate = (directory if os.name == "nt" else path) / (name + suffix)
                 if candidate.is_file() and os.access(candidate, os.X_OK):
-                    executable = candidate.resolve(strict=True)
-                    return str(executable)
+                    return str(candidate.resolve(strict=True) if os.name == "nt" else candidate)
         except (OSError, RuntimeError, ValueError):
             continue
     return None
@@ -402,10 +406,10 @@ def openai_endpoint(properties):
         ):
             raise FoundryError("Setup needed: account has no usable OpenAI endpoint or custom subdomain.")
         endpoint = f"https://{subdomain}.openai.azure.com"
-    return trusted_endpoint(endpoint)
+    return canonical_foundry_endpoint(endpoint)
 
 
-def trusted_endpoint(endpoint):
+def canonical_foundry_endpoint(endpoint):
     if not isinstance(endpoint, str) or not re.fullmatch(
         r"https://[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.openai\.azure\.com/?",
         endpoint, flags=re.IGNORECASE,
@@ -485,6 +489,25 @@ def guarded_print(message, markers, stream, fallback):
 
 
 def report_json(report, markers):
+    shapes = {
+        "account": {
+            "location": (str, type(None)), "disableLocalAuth": (bool, type(None)), "endpoint": (str,),
+        },
+        "deployment": {
+            "name": (str,), "model": (str, type(None)), "version": (str, type(None)), "state": (str, type(None)),
+        },
+    }
+    if not isinstance(report, dict) or set(report) - (set(shapes) | {"management_checks_passed", "inference_tested"}):
+        raise FoundryError("Azure returned invalid management metadata; no invalid metadata was printed.")
+    for section, fields in shapes.items():
+        if section in report:
+            data = report[section]
+            if (not isinstance(data, dict) or set(data) - set(fields)
+                    or any(not isinstance(value, fields[name]) for name, value in data.items())):
+                raise FoundryError("Azure returned invalid management metadata; no invalid metadata was printed.")
+    for field in ("management_checks_passed", "inference_tested"):
+        if field in report and not isinstance(report[field], bool):
+            raise FoundryError("Azure returned invalid management metadata; no invalid metadata was printed.")
     output = json.dumps(report, indent=2)
     endpoint = report.get("account", {}).get("endpoint", "")
     endpoint_bytes = endpoint.encode("ascii") if isinstance(endpoint, str) else b""
@@ -733,8 +756,8 @@ def synthesize(args, known_markers=None):
                 if args.account_id or not args.endpoint:
                     raise FoundryError("Key auth uses --endpoint https://NAME.openai.azure.com instead of --account-id.")
                 validate_deployment(args.deployment)
-                endpoint = trusted_endpoint(args.endpoint)
-                credential = read_api_key(args.api_key_env, known_markers)
+                endpoint = canonical_foundry_endpoint(args.endpoint)
+                credential = read_api_key(args.env_name, known_markers)
                 headers = {"api-key": credential}
             else:
                 if args.endpoint or not args.account_id:
@@ -758,7 +781,7 @@ def synthesize(args, known_markers=None):
                 raise FoundryError("Narration text contains the active credential. Nothing was requested.")
             arguments = (
                 args.account_id, args.endpoint, args.deployment, args.voice, args.api_version,
-                args.api_key_env, args.text_file, args.out,
+                args.env_name, args.text_file, args.out,
             )
             if any(contains_credential(str(value).encode("utf-8"), markers)
                    for value in arguments if value is not None):
@@ -862,7 +885,7 @@ def main(argv=None):
     for target in (diagnose, say):
         target.add_argument("--auth", choices=("entra", "key"), default="entra",
                             help="Microsoft Entra ID via Azure CLI (default, recommended) or an API key")
-        target.add_argument("--api-key-env", default=KEY_ENV,
+        target.add_argument("--api-key-env", dest="env_name", metavar="API_KEY_ENV", default=KEY_ENV,
                             help="Key auth: environment variable holding the key (default: %(default)s); never printed")
     say.add_argument("--endpoint", help="Key auth: account endpoint https://NAME.openai.azure.com")
     say.add_argument("--voice", default="alloy", help="Built-in voice ID (default: alloy); service validates availability")
@@ -877,7 +900,7 @@ def main(argv=None):
     known_markers = set()
     try:
         if args.command == "doctor":
-            return doctor(args.render_tools, args.auth, args.api_key_env, known_markers)
+            return doctor(args.render_tools, args.auth, args.env_name, known_markers)
         if args.command == "check":
             inspect_target(args.account_id, args.deployment, known_markers=known_markers)
         else:
