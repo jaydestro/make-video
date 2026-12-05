@@ -88,6 +88,55 @@ class MediaStaging(unittest.TestCase):
                 self.skipTest(f"Symlink creation unavailable: {error}")
             raise
 
+    def junction(self, target, link):
+        env = os.environ.copy()
+        env.update(TEST_JUNCTION_LINK=str(link), TEST_JUNCTION_TARGET=str(target))
+        result = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+             "$ErrorActionPreference='Stop'; New-Item -ItemType Junction "
+             "-Path $env:TEST_JUNCTION_LINK -Target $env:TEST_JUNCTION_TARGET | Out-Null"],
+            env=env, capture_output=True, text=True)
+        if result.returncode:
+            self.skipTest(f"Junction creation unavailable: {result.stderr.strip()}")
+        self.assertTrue(link.lstat().st_file_attributes & 0x400)
+
+    def test_trusted_workspace_alias_can_be_resolved_before_selecting_media(self):
+        storage = self.case / "storage"
+        project = storage / "video"
+        drop = project / "drop-assets"
+        snapshot = project / "assets" / "v1"
+        drop.mkdir(parents=True)
+        snapshot.mkdir(parents=True)
+        alias = self.case / ".local"
+        if os.name == "nt":
+            self.junction(storage, alias)
+        else:
+            self.symlink(storage, alias, directory=True)
+        relative = Path("café & 音") / "-clip.png"
+        self.file(drop, relative, b"exact media bytes")
+
+        with self.assertRaises(OSError):
+            render_safety.stage_media(alias / "video" / "drop-assets", relative,
+                                      alias / "video" / "assets" / "v1")
+
+        trusted_project = (alias / "video").resolve(strict=True)
+        drop_root = trusted_project / "drop-assets"
+        snapshot_root = trusted_project / "assets" / "v1"
+        staged = render_safety.stage_media(
+            drop_root, relative, snapshot_root, Path("user-media") / relative)
+        self.assertEqual(staged.read_bytes(), b"exact media bytes")
+
+        self.file(self.outside, "secret.png", b"outside")
+        link = drop_root / "untrusted-link"
+        if os.name == "nt":
+            self.junction(self.outside, link)
+        else:
+            self.symlink(self.outside, link, directory=True)
+        with self.assertRaises(OSError):
+            render_safety.stage_media(drop_root, Path("untrusted-link") / "secret.png",
+                                      snapshot_root)
+        self.assertFalse((snapshot_root / "untrusted-link").exists())
+
     def test_nested_unicode_punctuation_and_bytes_are_preserved(self):
         relative = Path("mañana & 音") / "-clip's #1 — [x].webm"
         content = bytes(range(256)) + b"\x00\xffmedia"
@@ -196,16 +245,7 @@ class MediaStaging(unittest.TestCase):
         self.file(target, "secret.mp4", b"outside")
         name = "junction & 音"
         for link in (self.drop / name, self.snapshot / name):
-            env = os.environ.copy()
-            env.update(TEST_JUNCTION_LINK=str(link), TEST_JUNCTION_TARGET=str(target))
-            result = subprocess.run(
-                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-                 "$ErrorActionPreference='Stop'; New-Item -ItemType Junction "
-                 "-Path $env:TEST_JUNCTION_LINK -Target $env:TEST_JUNCTION_TARGET | Out-Null"],
-                env=env, capture_output=True, text=True)
-            if result.returncode:
-                self.skipTest(f"Junction creation unavailable: {result.stderr.strip()}")
-            self.assertTrue(link.lstat().st_file_attributes & 0x400)
+            self.junction(target, link)
         with self.assertRaises(OSError):
             render_safety.stage_media(self.drop, Path(name) / "secret.mp4", self.snapshot)
         with self.assertRaises(OSError):
