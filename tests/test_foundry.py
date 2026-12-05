@@ -15,6 +15,7 @@ import wave
 
 ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / ".github" / "skills" / "make-video" / "scripts" / "foundry.py"
+VOICE_INSTRUCTIONS = ROOT / ".github" / "skills" / "make-video" / "references" / "voice.md"
 spec = importlib.util.spec_from_file_location("foundry", HELPER)
 foundry = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(foundry)
@@ -58,6 +59,23 @@ def wav_bytes():
         audio.writeframes(b"\x01\x00\x02\x00" * 30)
     data = buffer.getvalue() + b"JUNK\x04\x00\x00\x00test"
     return data[:4] + (len(data) - 8).to_bytes(4, "little") + data[8:]
+
+
+class VoiceInstructions(unittest.TestCase):
+    def test_hosted_synthesis_uses_opaque_credentials_not_manual_request_recipes(self):
+        instructions = VOICE_INSTRUCTIONS.read_text(encoding="utf-8")
+        for pattern in (
+            r"(?i)\baz\s+account\s+get-access-token\b",
+            r"(?i)\bobtain\s+(?:a\s+)?(?:short-lived\s+)?(?:bearer\s+)?token\b",
+            r"(?i)\b(?:authorization|api-key)`?\s*:\s*(?:bearer\s+)?[<{a-z0-9]",
+            r"(?i)\b(?:bearer|api-key)`?\s+(?:authorization\s+)?header\b",
+            r"(?i)\b(?:curl|invoke-restmethod|requests\.post)\b",
+            r"(?i)\bPOST\s+to\s+`?/openai/",
+        ):
+            with self.subTest(pattern=pattern):
+                self.assertNotRegex(instructions, pattern)
+        self.assertIn("[Foundry helper](../scripts/foundry.py)", instructions)
+        self.assertIn("handles credentials internally", instructions)
 
 
 class FoundryHelper(unittest.TestCase):
@@ -367,6 +385,35 @@ class FoundryHelper(unittest.TestCase):
                 self.assertIn("az login", err)
                 self.build_opener.assert_not_called()
                 self.assertFalse(self.output.exists())
+
+    def test_entra_failure_never_falls_back_to_available_key(self):
+        self.run.side_effect = [
+            completed(account()), completed(deployment()), completed(code=1, stdout=SECRET)
+        ]
+        with mock.patch.dict(foundry.os.environ, {foundry.KEY_ENV: SECRET}):
+            code, out, err = self.invoke(self.command())
+        self.assertEqual(code, 1)
+        self.assertIn("az login", err)
+        self.assertNotIn(SECRET, out + err + repr(self.run.call_args_list))
+        self.assertEqual(self.run.call_count, 3)
+        self.build_opener.assert_not_called()
+        self.assertFalse(self.output.exists())
+
+    def test_key_http_error_does_not_read_or_expose_response_body(self):
+        body = io.BytesIO(SECRET.encode())
+        body.read = mock.Mock(wraps=body.read)
+        self.build_opener.return_value.open.side_effect = urllib.error.HTTPError(
+            ENDPOINT, 401, SECRET, {"api-key": SECRET}, body
+        )
+        with mock.patch.dict(foundry.os.environ, {foundry.KEY_ENV: SECRET}):
+            code, out, err = self.invoke(self.key_command())
+        self.assertEqual(code, 1)
+        self.assertNotIn(SECRET, out + err)
+        body.read.assert_not_called()
+        self.assertTrue(body.closed)
+        self.run.assert_not_called()
+        self.build_opener.return_value.open.assert_called_once()
+        self.assertFalse(self.output.exists())
 
     def test_http_and_connection_errors_are_actionable_and_do_not_leak_or_retry(self):
         for status, hint in ((401, "audience"), (403, "role"), (404, "deployment"),
