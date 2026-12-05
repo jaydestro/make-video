@@ -100,6 +100,13 @@ class SafeArticleFetchTests(unittest.TestCase):
             self.assertIn(b"GET /news?q=one HTTP/1.1\r\n", sent)
             self.assertIn(b"Host: example.com:8443\r\n", sent)
 
+        ipv6 = "2606:4700:4700::1111"
+        with OfflineNetwork([[record(ipv6, 8443)]]) as net:
+            result = fetcher.fetch(f"https://[{ipv6}]:8443/news#section")
+            self.assertEqual(result["final_url"], f"https://[{ipv6}]:8443/news#section")
+            self.assertEqual(net.sockets[0][1].connect.call_args.args[0], record(ipv6, 8443)[4])
+            self.assertIn(f"Host: [{ipv6}]:8443\r\n".encode(), net.sockets[0][1].sendall.call_args.args[0])
+
         with OfflineNetwork([[record("10.0.0.1", 8443)]]) as net:
             with self.assertRaisesRegex(fetcher.FetchError, "non-public"):
                 fetcher.fetch("https://private.example:8443/news#section")
