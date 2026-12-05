@@ -198,12 +198,17 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
     saved_route = (profile or {}).get("speechRoute")
     workspace_complete = (_has_onboarding_marker(onboarding_marker)
                           and isinstance(saved_route, str) and bool(saved_route.strip()))
+    route = values.get("speechRoute")
+    session_complete = (
+        session_setup_complete is True and isinstance(route, str)
+        and (route in GENERATED_SPEECH_ROUTES or route == "recording"
+             or (route == "none" and sources.get("speechRoute") == "per-video"))
+    )
     onboarding_required = (mode != "revision"
                            and not workspace_complete
-                           and session_setup_complete is not True)
+                           and not session_complete)
     setup_invoked = onboarding_required and not setup_declined
     setup_offer = "workspace-or-this-video" if setup_invoked else None
-    route = values.get("speechRoute")
     if route in REMOTE_SPEECH_ROUTES:
         required_permissions = {"sendText", "spend", "synthesize"}
     elif route == "recording":

@@ -591,6 +591,17 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         })
         self.assertEqual(profile["authoringModel"], "saved-authoring")
 
+    def test_one_off_setup_without_a_valid_route_cannot_resume(self):
+        for profile in ({}, {"speechRoute": ""}, {"speechRoute": "unsupported"},
+                        {"speechRoute": "none"}):
+            with self.subTest(profile=profile):
+                plan = onboarding_policy.plan_video(
+                    "interview", None, profile, session_setup_complete=True,
+                    requested_actions={"resume-video"})
+                self.assertTrue(plan["onboardingRequired"])
+                self.assertIn("resume-video", plan["blockedActions"])
+                self.assertNotIn("resume-video", plan["actions"])
+
     def test_explicit_silent_job_can_finish_one_off_setup_without_speech(self):
         plan = onboarding_policy.plan_video(
             "interview", None, {}, overrides={"speechRoute": "none"},
