@@ -335,6 +335,153 @@ class MediaStaging(unittest.TestCase):
             render_safety.stage_media(self.drop, "input.mp4", self.snapshot)
         self.assertEqual(partial.read_bytes(), b"before")
 
+    def test_selected_media_is_normalized_from_stdin_without_reference_protocols(self):
+        fixtures = ROOT / "tests" / "fixtures" / "printing" / "sample"
+        cases = (
+            ("video.mp4", ".mkv", b"video"),
+            ("thumbnail.jpg", ".png", b"image"),
+            (ROOT / "tests" / "fixtures" / "printing" / "narration.wav", ".wav", b"audio"),
+        )
+        for index, (source, extension, kind) in enumerate(cases):
+            with self.subTest(kind=kind):
+                source = source if isinstance(source, Path) else fixtures / source
+                relative = Path("input") / f"{index}-{source.name}"
+                target = self.file(self.drop, relative, source.read_bytes())
+                staged = render_safety.stage_media(
+                    self.drop, relative, self.snapshot, Path("original") / relative)
+                destination = Path("normalized") / f"{kind}-{index}"
+                normalized = render_safety.normalize_media(
+                    self.snapshot, staged.relative_to(self.snapshot), self.snapshot, destination)
+                self.assertEqual(normalized.suffix, extension)
+                self.assertTrue(normalized.is_file())
+                self.assertTrue(normalized.stat().st_size > 0)
+                self.assertEqual(target.read_bytes(), source.read_bytes())
+                probe = subprocess.run([
+                    "ffprobe", "-v", "error", "-show_streams", "-of", "json", str(normalized),
+                ], check=True, capture_output=True)
+                streams = json.loads(probe.stdout)["streams"]
+                types = {stream["codec_type"] for stream in streams}
+                self.assertTrue({"video"} <= types if kind == b"video" else
+                                {"audio"} <= types if kind == b"audio" else
+                                {"video"} <= types)
+                if kind != b"video":
+                    self.assertNotIn("subtitle", types)
+
+    def test_normalizer_rejects_reference_capable_manifest_without_external_access(self):
+        outside = self.file(self.outside, "secret.ts", b"private segment")
+        manifest = (
+            b"#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n"
+            b"#EXTINF:1.0,\n" + outside.as_uri().encode("ascii") + b"\n#EXT-X-ENDLIST\n"
+        )
+        self.file(self.drop, "untrusted.m3u8", manifest)
+        staged = render_safety.stage_media(
+            self.drop, "untrusted.m3u8", self.snapshot, "original/untrusted.m3u8")
+        with self.assertRaisesRegex(
+                render_safety.MediaNormalizationError, "without external references"):
+            render_safety.normalize_media(
+                self.snapshot, staged.relative_to(self.snapshot), self.snapshot,
+                "normalized/untrusted")
+        self.assertEqual(list((self.snapshot / "normalized").glob("*")), [])
+        self.assertEqual(outside.read_bytes(), b"private segment")
+
+    def test_image_output_pattern_is_reserved_and_written_literally(self):
+        source = ROOT / "tests" / "fixtures" / "printing" / "sample" / "thumbnail.jpg"
+        self.file(self.drop, "frame%03d.jpg", source.read_bytes())
+        staged = render_safety.stage_media(
+            self.drop, "frame%03d.jpg", self.snapshot, "original/frame%03d.jpg")
+        normalized = render_safety.normalize_media(
+            self.snapshot, staged.relative_to(self.snapshot), self.snapshot,
+            "normalized/frame%03d")
+        self.assertEqual(normalized.name, "frame%03d.png")
+        self.assertFalse((normalized.parent / "frame000.png").exists())
+
+    def test_unknown_image_frame_count_stays_on_video_path(self):
+        streams = [{"codec_type": "video", "codec_name": "mjpeg", "disposition": {}}]
+        self.assertEqual(render_safety._normalization_profile(streams), ("video", ".mkv"))
+
+    def test_video_mapping_excludes_attached_picture_streams(self):
+        self.file(self.drop, "input.bin", b"content")
+        staged = render_safety.stage_media(self.drop, "input.bin", self.snapshot)
+        stream_result = type("Result", (), {
+            "returncode": 0,
+            "stdout": json.dumps({"streams": [
+                {"codec_type": "video", "codec_name": "mjpeg", "nb_read_frames": "1",
+                 "disposition": {"attached_pic": 1}},
+                {"codec_type": "video", "codec_name": "h264", "nb_read_frames": "30",
+                 "disposition": {"attached_pic": 0}},
+            ]}).encode(),
+            "stderr": b"",
+        })()
+        converted = type("Result", (), {"returncode": 0, "stdout": b"", "stderr": b""})()
+
+        def controlled(command, **kwargs):
+            if command[0] == "controlled-ffprobe":
+                return stream_result
+            Path(command[-1]).write_bytes(b"normalized")
+            return converted
+
+        with patch.object(render_safety.subprocess, "run", side_effect=controlled) as run:
+            render_safety.normalize_media(
+                self.snapshot, staged.relative_to(self.snapshot), self.snapshot,
+                "normalized/input", ffmpeg="controlled-ffmpeg", ffprobe="controlled-ffprobe")
+        conversion = run.call_args_list[1].args[0]
+        self.assertIn("0:V:0", conversion)
+        self.assertNotIn("0:v:0", conversion)
+        with self.assertRaisesRegex(render_safety.MediaNormalizationError, "usable image, video, or audio"):
+            render_safety._normalization_profile([{
+                "codec_type": "video", "codec_name": "mjpeg",
+                "nb_read_frames": "1", "disposition": {"attached_pic": 1},
+            }])
+
+    def test_same_stem_different_formats_get_distinct_normalized_names(self):
+        fixtures = ROOT / "tests" / "fixtures" / "printing" / "sample"
+        for source, name in ((fixtures / "video.mp4", "clip.mp4"),
+                             (fixtures / "thumbnail.jpg", "clip.jpg")):
+            self.file(self.drop, name, source.read_bytes())
+            snapshot = render_safety.stage_media(
+                self.drop, name, self.snapshot, Path("original") / name)
+            normalized = render_safety.normalize_media(
+                self.snapshot, snapshot.relative_to(self.snapshot), self.snapshot,
+                Path("normalized") / (Path(name).name + ".normalized"))
+            self.assertTrue(normalized.exists())
+        self.assertEqual(
+            {path.name for path in (self.snapshot / "normalized").iterdir()},
+            {"clip.jpg.png", "clip.mp4.mkv"},
+        )
+
+    def test_normalizer_never_places_source_path_in_media_tool_arguments(self):
+        self.file(self.drop, "input.bin", b"content")
+        staged = render_safety.stage_media(self.drop, "input.bin", self.snapshot)
+        probe = type("Result", (), {
+            "returncode": 0,
+            "stdout": json.dumps({"streams": [{"codec_type": "audio"}]}).encode(),
+            "stderr": b"",
+        })()
+        converted = type("Result", (), {"returncode": 0, "stdout": b"", "stderr": b""})()
+
+        def write_output(*args, **kwargs):
+            command = args[0]
+            Path(command[-1]).write_bytes(b"RIFF" + b"\0" * 20)
+            return converted
+
+        def controlled(*args, **kwargs):
+            command = args[0]
+            if command[0] == "controlled-ffprobe":
+                return probe
+            return write_output(*args, **kwargs)
+
+        with patch.object(render_safety.subprocess, "run", side_effect=controlled) as run:
+            normalized = render_safety.normalize_media(
+                self.snapshot, staged.relative_to(self.snapshot), self.snapshot,
+                "normalized/input", ffmpeg="controlled-ffmpeg", ffprobe="controlled-ffprobe")
+        self.assertEqual(normalized.suffix, ".wav")
+        for call in run.call_args_list:
+            command = call.args[0]
+            self.assertNotIn(str(staged), command)
+            self.assertIn("pipe:0", command)
+            self.assertLess(command.index("-protocol_whitelist") + 1, command.index("-i"))
+            self.assertEqual(command[command.index("-protocol_whitelist") + 1], "pipe")
+
 
 if __name__ == "__main__":
     unittest.main()

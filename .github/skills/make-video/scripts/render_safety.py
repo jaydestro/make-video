@@ -11,6 +11,7 @@ from pathlib import Path, PureWindowsPath
 import re
 import shutil
 import stat
+import subprocess
 import sys
 
 
@@ -217,6 +218,142 @@ def stage_media(drop_root, relative_path, snapshot_root, destination_relative_pa
                 after.st_size, after.st_mtime_ns, after.st_ctime_ns):
             raise OSError("Dropped media changed while it was being staged")
     return snapshot_root / destination_path
+
+
+class MediaNormalizationError(Exception):
+    pass
+
+
+def _snapshot_input(snapshot_root, relative_path, stack):
+    if os.name == "nt":
+        parent = _windows_parent(snapshot_root, relative_path.parts[:-1], False, stack)
+        path = parent / relative_path.name
+        inspected = os.lstat(path)
+        _require_regular_file(inspected, path)
+        source = _windows_file(path, False, stack)
+    elif os.name == "posix":
+        parent = _posix_parent(snapshot_root, relative_path.parts[:-1], False, stack)
+        inspected = os.stat(relative_path.name, dir_fd=parent, follow_symlinks=False)
+        _require_regular_file(inspected, relative_path)
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+        fd = os.open(relative_path.name, flags, dir_fd=parent)
+        source = _fd_file(fd, "rb", stack)
+    else:
+        raise NotImplementedError("Safe media normalization is unsupported on this platform")
+    before = os.fstat(source.fileno())
+    _require_regular_file(before, relative_path)
+    if (before.st_dev, before.st_ino) != (inspected.st_dev, inspected.st_ino):
+        raise OSError("Snapshot media changed while it was being opened")
+    return source, before
+
+
+def _probe_pipe(file, ffprobe):
+    file.seek(0)
+    command = [
+        ffprobe, "-v", "error", "-protocol_whitelist", "pipe", "-count_frames",
+        "-show_streams", "-show_entries",
+        "stream=codec_type,codec_name,nb_frames,nb_read_frames:stream_disposition=attached_pic",
+        "-of", "json", "-i", "pipe:0",
+    ]
+    result = subprocess.run(command, stdin=file, capture_output=True, check=False)
+    if result.returncode:
+        raise MediaNormalizationError("The selected media could not be inspected without external references.")
+    try:
+        streams = json.loads(result.stdout).get("streams")
+    except (AttributeError, UnicodeError, json.JSONDecodeError):
+        raise MediaNormalizationError("The selected media returned invalid inspection metadata.") from None
+    if not isinstance(streams, list) or not streams:
+        raise MediaNormalizationError("The selected media has no usable streams.")
+    return streams
+
+
+def _normalization_profile(streams):
+    video = [stream for stream in streams
+             if isinstance(stream, dict) and stream.get("codec_type") == "video"
+             and stream.get("disposition", {}).get("attached_pic") != 1]
+    audio = [stream for stream in streams
+             if isinstance(stream, dict) and stream.get("codec_type") == "audio"]
+    if video and not audio and len(video) == 1:
+        frames = video[0].get("nb_read_frames", video[0].get("nb_frames"))
+        if str(frames) == "1":
+            return "image", ".png"
+    if video:
+        return "video", ".mkv"
+    if audio:
+        return "audio", ".wav"
+    raise MediaNormalizationError("The selected media must contain usable image, video, or audio data.")
+
+
+def normalize_media(snapshot_root, relative_path, normalized_root, destination_stem,
+                    ffmpeg="ffmpeg", ffprobe="ffprobe"):
+    """Create a self-contained render input by decoding or remuxing from stdin.
+
+    The original snapshot is not passed to FFmpeg by filename. Only the pipe
+    protocol is available, so embedded playlists and media references cannot
+    open local files or network resources. The normalized output is new and
+    never replaces an existing file.
+    """
+    snapshot_root = _media_root(snapshot_root)
+    normalized_root = _media_root(normalized_root)
+    source_path = _relative_media_path(relative_path)
+    destination_stem = _relative_media_path(destination_stem)
+    with ExitStack() as stack:
+        source, before = _snapshot_input(snapshot_root, source_path, stack)
+        streams = _probe_pipe(source, ffprobe)
+        kind, extension = _normalization_profile(streams)
+        destination_path = destination_stem.with_suffix(extension)
+        if destination_path.name == destination_stem.name and extension:
+            destination_path = destination_path.parent / (destination_path.name + extension)
+        if os.name == "nt":
+            destination_parent = _windows_parent(
+                normalized_root, destination_path.parts[:-1], True, stack)
+            reserved = destination_parent / destination_path.name
+            with _windows_file(reserved, True, stack):
+                pass
+        else:
+            destination_parent = _posix_parent(
+                normalized_root, destination_path.parts[:-1], True, stack)
+            reserved = normalized_root / destination_path
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+            fd = os.open(destination_path.name, flags, 0o600, dir_fd=destination_parent)
+            with _fd_file(fd, "wb", stack):
+                pass
+        if kind == "video":
+            conversion = ["-map", "0:V:0", "-map", "0:a:0?", "-c", "copy", "-f", "matroska"]
+        elif kind == "audio":
+            conversion = ["-map", "0:a:0", "-vn", "-sn", "-dn", "-c:a", "pcm_s16le", "-f", "wav"]
+        else:
+            conversion = ["-map", "0:V:0", "-frames:v", "1", "-an", "-sn", "-dn",
+                          "-c:v", "png", "-f", "image2", "-update", "1"]
+        source.seek(0)
+        result = subprocess.run([
+            ffmpeg, "-nostdin", "-hide_banner", "-v", "error", "-y",
+            "-protocol_whitelist", "pipe", "-i", "pipe:0",
+            "-map_metadata", "-1", "-map_chapters", "-1", *conversion, str(reserved),
+        ], stdin=source, capture_output=True, check=False)
+        if result.returncode:
+            try:
+                reserved.unlink()
+            except OSError:
+                pass
+            raise MediaNormalizationError("The selected media could not be normalized safely.") from None
+        after = os.fstat(source.fileno())
+        if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
+            try:
+                reserved.unlink()
+            except OSError:
+                pass
+            raise OSError("Snapshot media changed while it was being normalized")
+        try:
+            with reserved.open("rb") as normalized:
+                _probe_pipe(normalized, ffprobe)
+        except BaseException:
+            try:
+                reserved.unlink()
+            except OSError:
+                pass
+            raise
+    return reserved
 
 
 def escape_ass_text(text):
