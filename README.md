@@ -54,6 +54,7 @@ Use either column in **agent chat**. In Claude Code, replace `/make-video` with 
 | `/make-video yolo [<URL>]` | “Turn this article into a video: `<URL>`.” |
 | `/make-video yolo <URL> show setup` | “Make a video from `<URL>`, but let me choose the settings first.” |
 | `/make-video yolo <URL> CTA: <action or link>` | “Turn `<URL>` into a video and end by asking viewers to visit `<link>`.” |
+| `/make-video yolo <URL> authoring model: <name or ID>` | “Use `<model>` to make a video from `<URL>`.” |
 | `/make-video onboarding` | “Check whether this workspace is ready to make videos.” |
 | `/make-video onboarding show defaults` | “Show my saved video preferences.” |
 | `/make-video onboarding save defaults: <preferences>` | “Save portrait format as my preference for future videos here.” |

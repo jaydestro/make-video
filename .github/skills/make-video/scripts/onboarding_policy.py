@@ -11,6 +11,7 @@ SKILL_DEFAULTS = {
     "captionStyle": "burned-and-clean",
 }
 PREFERENCE_FIELDS = frozenset({
+    "authoringModel",
     "speechRoute",
     "speechModel",
     "voice",
@@ -117,6 +118,14 @@ def _preferences(values):
             if value is not None}
 
 
+def _drop_inherited_speech_choices(saved, explicit):
+    if "speechRoute" in explicit and explicit["speechRoute"] != saved.get("speechRoute"):
+        saved.pop("speechModel", None)
+        saved.pop("voice", None)
+    elif "speechModel" in explicit and explicit["speechModel"] != saved.get("speechModel"):
+        saved.pop("voice", None)
+
+
 def apply_defaults(profile, operation, changes=None):
     """Apply one defaults-only request in memory, without filesystem side effects."""
     current = _preferences(profile)
@@ -125,8 +134,8 @@ def apply_defaults(profile, operation, changes=None):
         updated = current
         action = "read-defaults"
     elif operation == "save":
-        updated = dict(current)
-        updated.update(requested)
+        _drop_inherited_speech_choices(current, requested)
+        updated = {**current, **requested}
         action = "save-defaults"
     elif operation == "clear":
         updated = {}
@@ -146,9 +155,7 @@ def resolve_preferences(profile, overrides, existing_brief=None):
     revising = existing_brief is not None
     saved = _preferences(existing_brief if revising else profile)
     explicit = _preferences(overrides)
-    if "speechRoute" in explicit and explicit["speechRoute"] != saved.get("speechRoute"):
-        for name in ("speechModel", "voice"):
-            saved.pop(name, None)
+    _drop_inherited_speech_choices(saved, explicit)
     values = dict(SKILL_DEFAULTS)
     sources = dict.fromkeys(values, "skill-default")
     values.update(saved)

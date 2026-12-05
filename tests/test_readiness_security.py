@@ -548,6 +548,46 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         self.assertNotIn("speechModel", plan["resolvedPreferences"])
         self.assertNotIn("voice", plan["resolvedPreferences"])
 
+    def test_speech_choices_do_not_leak_across_saved_route_or_model_changes(self):
+        original = {"speechRoute": "azure-speech", "speechModel": "MAI-Voice-2",
+                    "voice": "en-US-Ethan:MAI-Voice-2", "authoringModel": "authoring"}
+        route = onboarding_policy.apply_defaults(original, "save", {"speechRoute": "local"})
+        self.assertEqual(route["profile"], {"speechRoute": "local", "authoringModel": "authoring"})
+        model = onboarding_policy.apply_defaults(original, "save", {"speechModel": "DragonHD"})
+        self.assertEqual(model["profile"], {"speechRoute": "azure-speech",
+                                            "speechModel": "DragonHD", "authoringModel": "authoring"})
+        self.assertEqual(original["voice"], "en-US-Ethan:MAI-Voice-2")
+
+    def test_job_speech_model_override_clears_only_inherited_voice(self):
+        profile = {"speechRoute": "azure-speech", "speechModel": "MAI-Voice-2",
+                   "voice": "en-US-Ethan:MAI-Voice-2"}
+        plan = self.returning_video(profile, overrides={"speechModel": "DragonHD"})
+        self.assertNotIn("voice", plan["resolvedPreferences"])
+        explicit = self.returning_video(profile, overrides={"speechModel": "DragonHD",
+                                                           "voice": "en-US-Ava:DragonHDLatestNeural"})
+        self.assertEqual(explicit["resolvedPreferences"]["voice"], "en-US-Ava:DragonHDLatestNeural")
+
+    def test_yolo_authoring_override_does_not_change_speech_choices(self):
+        profile = {"authoringModel": "saved-authoring", "speechRoute": "azure-speech",
+                   "speechModel": "MAI-Voice-2", "voice": "en-US-Ethan:MAI-Voice-2"}
+        plan = onboarding_policy.plan_video(
+            "yolo", "https://example.com/article", profile,
+            overrides={"authoringModel": "requested-authoring"})
+        self.assertTrue(plan["onboardingRequired"])
+        self.assertEqual(plan["resolvedPreferences"], {
+            **onboarding_policy.SKILL_DEFAULTS, **profile, "authoringModel": "requested-authoring",
+        })
+        self.assertEqual(profile["authoringModel"], "saved-authoring")
+
+    def test_explicit_silent_job_can_finish_one_off_setup_without_speech(self):
+        plan = onboarding_policy.plan_video(
+            "interview", None, {}, overrides={"speechRoute": "none"},
+            session_setup_complete=True, requested_actions={"resume-video", "synthesize"},
+            per_project_consent={"synthesize"})
+        self.assertFalse(plan["onboardingRequired"])
+        self.assertIn("resume-video", plan["actions"])
+        self.assertIn("synthesize", plan["blockedActions"])
+
     def test_returning_yolo_url_skips_setup_and_honors_consent(self):
         plan = onboarding_policy.plan_video(
             "yolo", "https://example.com/article", {"speechRoute": "foundry"},

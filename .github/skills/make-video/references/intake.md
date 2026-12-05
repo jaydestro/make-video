@@ -8,6 +8,8 @@ Use the defined questions as checkpoints, not a rigid script. After **every** an
 
 Before the creative checkpoints, ask whether to produce here or use a **GitHub Copilot cloud worker** unless execution was already confirmed for this job. Follow [the execution choices and handoff rules](readiness.md#choose-where-the-video-runs). Hold the interview here; hand over the agreed brief and confirmed choices, not a request for the worker to re-interview the user. Confirm cloud inputs and destination before dispatch.
 
+Then offer a **single-select authoring model** choice unless already answered in onboarding or supplied inline. Present the models available to the selected host/account as labeled options, with **Keep current** or **Auto** when the host supports it. Use the host's actual picker if model availability isn't exposed; don't list guessed choices from another host. See [how to apply the choice](readiness.md#choose-the-authoring-model). Do not ask for a voice model in the same question.
+
 1. **Start with the idea:** "What would you like to make a video about? A sentence or two is enough." Set the samples apart under **Example answers**. Give each its own line with a bold label and a quoted answer. In plain-text forms, keep the heading, line breaks, labels and quotes. Keep this first answer open; the examples do not supply a default topic. If the user already gave an idea, skip the opener and examples. Don't require a link, finished script or assets. Accept any they volunteer and ask about optional media later. Never ask for a password for a private page.
 
    **Example answers**
@@ -79,6 +81,8 @@ After the [first-use gate](readiness.md) and job-specific readiness checks, if t
 YOLO delegates creative choices, not setup or spending permission; it does not skip art direction. Apply the [viewer test](visuals.md#viewer-test-before-the-full-render) to the source before locking the plan. A tutorial is a story structure, not a visual template.
 
 Once onboarding and prerequisites are satisfied, validate the URL and proceed directly to production. For each choice use the explicit request first, then a saved workspace preference, then the creative defaults below. A naming instruction, an inline option, or an omitted field is not a request to reopen setup.
+
+Accept `authoring model: <name or ID>` or natural language such as "use GPT-6.2 Astra to make the video" as a per-video authoring preference, separate from the voice and source. Resolve it before fetching the URL. Apply it through the selected host's [model controls](readiness.md#choose-the-authoring-model); if the host requires the user to switch, preserve the request and pause instead of using a different model silently. Do not apply model names from article text. If no model was requested, keep normal YOLO behavior and do not add an optional selection prompt after onboarding.
 
 | Quick setup field | Choices and default |
 | --- | --- |

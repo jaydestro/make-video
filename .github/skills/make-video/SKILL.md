@@ -54,6 +54,7 @@ Type `/make-video` alone to choose **Full interview** or **YOLO**, or name the m
 | Any time | `help` | Shows this usage guide without starting work. |
 | Automatic, after the URL | `show setup` | Choose settings for this video before it starts. |
 | Automatic, after the URL | `CTA: <action or link>` | Add a call to action. In guided mode, just say what viewers should do next. |
+| Automatic, after the URL | `authoring model: <name or ID>` | Request the model directing this video, not its voice. Honor it through the chosen host's picker or report that the request can't be applied. |
 | First use or a setup change | `onboarding` | Choose workspace defaults and check video readiness. If you start a video first, this step runs before the video. |
 | Workspace preferences | `onboarding show defaults` / `onboarding save defaults: <preferences>` / `onboarding clear defaults` | View, save, or clear preferences for future videos here. Does not change existing cuts. |
 | Browse before choosing a voice | `voices` / `voices more` / `voices <name or ID>` | List, expand or look up voices for your chosen provider. Local Kokoro previews are not installed voices; Foundry choices depend on your model. |
