@@ -1,4 +1,5 @@
 import ast
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -19,9 +20,13 @@ REFERENCES = ROOT / ".github" / "skills" / "make-video" / "references"
 HELPERS = (
     ROOT / "scripts" / "prereqs.py",
     ROOT / ".github" / "skills" / "make-video" / "scripts" / "foundry.py",
+    ROOT / ".github" / "skills" / "make-video" / "scripts" / "onboarding_policy.py",
     ROOT / "examples" / "voices" / "synthesize.py",
     ROOT / ".github" / "skills" / "make-video" / "scripts" / "kokoro.py",
 )
+policy_spec = importlib.util.spec_from_file_location("onboarding_policy", HELPERS[2])
+onboarding_policy = importlib.util.module_from_spec(policy_spec)
+policy_spec.loader.exec_module(onboarding_policy)
 
 
 def sections(filename, heading):
@@ -94,6 +99,7 @@ class ReadinessSecurity(unittest.TestCase):
                 readiness = archive.read("make-video/references/readiness.md").decode("utf-8")
                 voice = archive.read("make-video/references/voice.md").decode("utf-8")
                 intake = archive.read("make-video/references/intake.md").decode("utf-8")
+                policy = archive.read("make-video/scripts/onboarding_policy.py").decode("utf-8")
                 self.assertIn("If skipped, omit provider setup", readiness)
                 self.assertIn("If setup is declined, leave the host unchanged", readiness)
                 self.assertIn("video agent does not execute resource creation", voice)
@@ -113,6 +119,7 @@ class ReadinessSecurity(unittest.TestCase):
                 self.assertIn("a permitted host fallback performs the equivalent deterministic construction and validation", intake)
                 self.assertIn("without requiring Python", intake)
                 self.assertIn("host without Python may use an equivalent fallback", skill)
+                self.assertIn("without touching the host or any service", policy)
                 helper = Path(archive.extract("make-video/scripts/foundry.py", root))
 
             (root / "sitecustomize.py").write_text(
@@ -208,6 +215,98 @@ class ReadinessSecurity(unittest.TestCase):
             sorted(command[:2] for command in commands),
             [("account", "get-access-token"), ("account", "show"), ("account", "show")],
         )
+
+
+class ReadinessOnboardingPolicy(unittest.TestCase):
+    def test_deterministic_smoke_contract_passes_without_protected_actions(self):
+        report = onboarding_policy.smoke_contract()
+        self.assertFalse(onboarding_policy.check_contract(report))
+        for fixture in report["fixtures"]:
+            with self.subTest(fixture=fixture["name"]):
+                self.assertEqual(fixture["protectedActions"], [])
+                self.assertFalse(set(fixture["protectedActions"]) &
+                                 onboarding_policy.PROTECTED_ACTIONS)
+
+    def test_defaults_precedence_and_override_isolation_are_observable(self):
+        saved = {"speechRoute": "foundry", "orientation": "portrait"}
+        saved_result = onboarding_policy.apply_defaults({}, "save", saved)
+        plan = onboarding_policy.plan_video(
+            "interview", None, saved_result["profile"], {"orientation": "landscape"})
+        self.assertEqual(plan["resolvedPreferences"]["orientation"], "landscape")
+        self.assertEqual(plan["preferenceSources"]["orientation"], "per-video")
+        self.assertEqual(plan["speechRoute"], "foundry")
+        self.assertEqual(plan["preferenceSources"]["speechRoute"], "workspace-default")
+        self.assertEqual(saved_result["profile"]["orientation"], "portrait")
+
+    def test_defaults_commands_never_persist_permissions(self):
+        for permission in onboarding_policy.PERMISSION_FIELDS:
+            with self.subTest(permission=permission):
+                with self.assertRaisesRegex(ValueError, "workspace preference"):
+                    onboarding_policy.apply_defaults(
+                        {}, "save", {permission: True})
+
+    def test_decline_keeps_route_choice_but_requires_project_consent(self):
+        declined = onboarding_policy.plan_onboarding("decline")
+        self.assertFalse(declined["proofStarted"])
+        self.assertFalse(set(declined["actions"]) &
+                         onboarding_policy.PROTECTED_ACTIONS)
+        for route in ("foundry", "recording"):
+            with self.subTest(route=route):
+                plan = onboarding_policy.plan_video(
+                    "interview", None, {"speechRoute": route})
+                self.assertEqual(plan["speechRoute"], route)
+                self.assertEqual(plan["perProjectConsent"], [])
+                expected = (["sendText", "spend", "synthesize"] if route == "foundry"
+                            else ["useRecording"])
+                self.assertEqual(plan["permissionsRequired"], expected)
+
+    def test_clearing_defaults_then_choosing_this_video_stays_unpersisted(self):
+        cleared = onboarding_policy.apply_defaults(
+            {"orientation": "portrait", "speechRoute": "foundry"}, "clear")
+        plan = onboarding_policy.plan_video(
+            "interview", None, cleared["profile"], setup_declined=True)
+        self.assertEqual(cleared["profile"], {})
+        self.assertIsNone(plan["setupOffer"])
+        self.assertEqual(plan["perProjectConsent"], [])
+        self.assertEqual(plan["protectedActions"], [])
+
+    def test_yolo_url_never_invokes_or_offers_setup(self):
+        plan = onboarding_policy.plan_video(
+            "yolo", "https://example.com/article", {"orientation": "portrait"})
+        self.assertTrue(plan["urlOnlyYolo"])
+        self.assertFalse(plan["setupInvoked"])
+        self.assertIsNone(plan["setupOffer"])
+
+    def test_guarded_checker_never_reaches_network_or_process_apis(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as folder:
+            root = Path(folder)
+            (root / "sitecustomize.py").write_text(
+                "import socket, subprocess\n"
+                "def blocked(*args, **kwargs):\n"
+                "    raise RuntimeError('unexpected external action')\n"
+                "socket.socket.connect = blocked\n"
+                "socket.socket.connect_ex = blocked\n"
+                "socket.create_connection = blocked\n"
+                "socket.getaddrinfo = blocked\n"
+                "subprocess.run = blocked\n"
+                "subprocess.Popen = blocked\n",
+                encoding="utf-8",
+            )
+            env = {"PATH": str(root), "PYTHONPATH": str(root),
+                   "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1",
+                   "TEMP": str(root), "TMP": str(root)}
+            for name in ("SystemRoot", "WINDIR", "SystemDrive"):
+                if name in os.environ:
+                    env[name] = os.environ[name]
+            checked = subprocess.run(
+                [sys.executable, str(HELPERS[2]), "--check"],
+                cwd=root, env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(checked.returncode, 0, checked.stderr)
+            self.assertNotIn("unexpected external action", checked.stderr)
+            report = json.loads(checked.stdout)
+            self.assertTrue(report["passed"])
+            self.assertEqual(report["failures"], [])
 
 
 class ReadinessExecution(unittest.TestCase):
