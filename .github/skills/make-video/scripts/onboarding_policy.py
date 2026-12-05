@@ -15,6 +15,8 @@ PREFERENCE_FIELDS = frozenset({
     "speechRoute",
     "speechModel",
     "voice",
+    "visualRoute",
+    "visualModel",
     "orientation",
     "narrationLanguage",
     "captionLanguage",
@@ -118,12 +120,14 @@ def _preferences(values):
             if value is not None}
 
 
-def _drop_inherited_speech_choices(saved, explicit):
+def _drop_incompatible_choices(saved, explicit):
     if "speechRoute" in explicit and explicit["speechRoute"] != saved.get("speechRoute"):
         saved.pop("speechModel", None)
         saved.pop("voice", None)
     elif "speechModel" in explicit and explicit["speechModel"] != saved.get("speechModel"):
         saved.pop("voice", None)
+    if "visualRoute" in explicit and explicit["visualRoute"] != saved.get("visualRoute"):
+        saved.pop("visualModel", None)
 
 
 def apply_defaults(profile, operation, changes=None):
@@ -134,7 +138,7 @@ def apply_defaults(profile, operation, changes=None):
         updated = current
         action = "read-defaults"
     elif operation == "save":
-        _drop_inherited_speech_choices(current, requested)
+        _drop_incompatible_choices(current, requested)
         updated = {**current, **requested}
         action = "save-defaults"
     elif operation == "clear":
@@ -155,7 +159,7 @@ def resolve_preferences(profile, overrides, existing_brief=None):
     revising = existing_brief is not None
     saved = _preferences(existing_brief if revising else profile)
     explicit = _preferences(overrides)
-    _drop_inherited_speech_choices(saved, explicit)
+    _drop_incompatible_choices(saved, explicit)
     values = dict(SKILL_DEFAULTS)
     sources = dict.fromkeys(values, "skill-default")
     values.update(saved)
@@ -407,6 +411,9 @@ def check_contract(report):
         consent = set(fixture.get("perProjectConsent", ()))
         planned = set(fixture.get("actions", ())) | set(
             fixture.get("protectedActions", ()))
+        if expected_scope == "onboarding" or scope == "onboarding":
+            if fixture.get("resumeVideo") is not False or "resume-video" in planned:
+                failures.append(f"{name}: onboarding cannot resume a video")
         if expected_scope == "video":
             required = name in FIRST_RUN_FIXTURE_MODES
             declined = name == "declined first-run video setup"

@@ -10,6 +10,8 @@ For an existing Skills CLI installation, use `npx skills update make-video`. As 
 
 Use only what your selected route needs. Onboarding discovery is read-only. Missing tools, downloads, authentication or resources are handed to an authorized operator as a separate task, not performed by the video agent. Permission for billable narration is separate from setup.
 
+If FFmpeg is required but missing on the chosen machine, the agent asks you or your runner administrator to install an approved build, including `ffprobe` and the required codecs, then tells you what to recheck. A verified native encoder is an alternative; neither is assumed from a different machine's setup.
+
 | Route or operation | Requirements |
 | --- | --- |
 | Load and use the skill | An agent that can read the entire skill folder, including `references/` and `scripts/`. No Azure or GitHub account is required by the skill itself. Your chosen agent may have its own sign-in requirements. |
@@ -57,6 +59,8 @@ English is the tested default. Requesting multiple video languages means separat
 ## Foundry onboarding from an Azure account
 
 Say **"Use Make Video onboarding with Microsoft Foundry. Tell me what setup is needed."** An Azure account alone is not a ready narration service.
+
+Confirm the intended Entra identity, tenant, subscription and resource before the agent lists models or sends content. It must not reuse another user's cached account or project defaults on a shared machine. A cloud runner needs its own approved identity or connector at the right scope. See [Foundry visuals](../.github/skills/make-video/references/readiness.md#choose-foundry-for-visual-assets) if you also want to generate shots remotely. A selectable image or video model does not replace a verified final assembler, encoder or artifact host.
 
 For provider setup alone, use **`/make-video foundry`** or **"Set up Foundry for narration."** The video agent presents the separate operator handoff and returns to the checkpoint after setup; onboarding adds workspace readiness and a separately authorized proof.
 

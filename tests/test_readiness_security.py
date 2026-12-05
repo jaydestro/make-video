@@ -333,6 +333,18 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
             for item in failures
         ))
 
+    def test_checker_rejects_video_resume_during_or_after_declined_onboarding(self):
+        for name, field in (("declined setup", "resumeVideo"), ("read-only onboarding", "actions")):
+            with self.subTest(name=name):
+                report = onboarding_policy.smoke_contract()
+                fixture = next(item for item in report["fixtures"] if item["name"] == name)
+                if field == "resumeVideo":
+                    fixture[field] = True
+                else:
+                    fixture[field].append("resume-video")
+                self.assertIn(f"{name}: onboarding cannot resume a video",
+                              onboarding_policy.check_contract(report))
+
     def test_checker_rejects_foundry_synthesis_without_every_consent(self):
         report = onboarding_policy.smoke_contract()
         target = next(fixture for fixture in report["fixtures"]
@@ -587,6 +599,14 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         self.assertFalse(plan["onboardingRequired"])
         self.assertIn("resume-video", plan["actions"])
         self.assertIn("synthesize", plan["blockedActions"])
+
+    def test_visual_route_change_keeps_speech_and_replaces_only_visual_choice(self):
+        profile = {"speechRoute": "azure-speech", "speechModel": "MAI-Voice-2",
+                   "visualRoute": "foundry", "visualModel": "selected-visual"}
+        plan = self.returning_video(profile, overrides={"visualRoute": "host"})
+        self.assertEqual(plan["resolvedPreferences"]["visualRoute"], "host")
+        self.assertNotIn("visualModel", plan["resolvedPreferences"])
+        self.assertEqual(plan["resolvedPreferences"]["speechModel"], "MAI-Voice-2")
 
     def test_returning_yolo_url_skips_setup_and_honors_consent(self):
         plan = onboarding_policy.plan_video(
