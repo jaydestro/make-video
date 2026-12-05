@@ -39,8 +39,9 @@ It runs automatically only for pushes or pull requests that change files under
 Runner provisioning needs network access; the render itself does not. A manual
 workflow dispatch can explicitly enable the **real Piper synthesis** check,
 which downloads packages and the pinned model to the CI runner, and/or the
-**real Kokoro synthesis** check, which installs the bundled hash lock and
-downloads and verifies its two pinned assets. A separate Intel macOS job checks
+**real Kokoro synthesis** check on Linux and Intel macOS, which installs the
+bundled hash lock and downloads and verifies its two pinned assets on each.
+A separate Intel macOS job checks
 the locked runtime without model downloads. A configured job is not evidence
 that a specific platform passed: use the result for the commit you are releasing.
 

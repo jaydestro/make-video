@@ -297,6 +297,10 @@ class KokoroIntegrity(unittest.TestCase):
         self.assertRegex(input_block.group(1), r"(?m)^        default: false\s*$")
         self.assertRegex(job.group(1),
                          r"(?m)^    if: github\.event_name == 'workflow_dispatch' && inputs\.kokoro\s*$")
+        self.assertRegex(job.group(1), r"(?m)^        os: \[ubuntu-latest, macos-15-intel\]\s*$")
+        self.assertIn("runs-on: ${{ matrix.os }}", job.group(1))
+        self.assertRegex(job.group(1), r"(?m)^        if: matrix\.os == 'macos-15-intel'\s*$")
+        self.assertIn("onnxruntime.__version__ == '1.23.2'", job.group(1))
 
     def test_lock_policy_accepts_hashed_wheel_and_rejects_sources_and_bad_hashes(self):
         folder = Path(self.folder.name)
