@@ -67,13 +67,13 @@ def arm_json(value):
     return json.dumps(value).encode("utf-8")
 
 
-def wav_bytes():
+def wav_bytes(blocks=30):
     buffer = io.BytesIO()
     with wave.open(buffer, "wb") as audio:
         audio.setnchannels(1)
         audio.setsampwidth(2)
         audio.setframerate(24000)
-        audio.writeframes(b"\x01\x00\x02\x00" * 30)
+        audio.writeframes(b"\x01\x00\x02\x00" * blocks)
     data = buffer.getvalue() + b"JUNK\x04\x00\x00\x00test"
     return data[:4] + (len(data) - 8).to_bytes(4, "little") + data[8:]
 
@@ -88,6 +88,8 @@ def wav_with_credential(in_samples, credential=SECRET, encoding="raw"):
         "utf16be": credential.encode("utf-16be"),
         "hex": raw.hex().encode("ascii"),
         "url": urllib.parse.quote(credential, safe="").encode("ascii"),
+        "url-mixed": urllib.parse.quote(credential, safe="").replace("%2F", "%2f").encode("ascii"),
+        "url-all": "".join(f"%{byte:02X}" for byte in raw).encode("ascii"),
         "json": json.dumps(credential)[1:-1].encode("ascii"),
     }[encoding]
     with wave.open(buffer, "wb") as audio:
@@ -217,7 +219,7 @@ class FoundryHelper(unittest.TestCase):
         report = json.loads(out)
         self.assertEqual(code, 1)
         self.assertFalse(report["azure_cli"]["available"])
-        self.assertIn("az login", report["azure_cli"]["action"])
+        self.assertIn("operator", report["azure_cli"]["action"])
         self.assertFalse(report["optional_video_render_tools"]["required_for_foundry_audio"])
         self.assertEqual(err, "")
         self.assert_no_requests()
@@ -242,8 +244,18 @@ class FoundryHelper(unittest.TestCase):
                 self.assertFalse(report["optional_video_render_tools"]["ffprobe"])
                 args = self.run.call_args.args[0]
                 self.assertEqual(args[1:3], ["account", "show"])
+                self.assertEqual(self.run.call_args.kwargs["stdin"], subprocess.DEVNULL)
                 self.assertEqual(self.run.call_count, 1)
                 self.build_opener.assert_not_called()
+
+    def test_doctor_permission_denial_does_not_retry_or_install(self):
+        self.run.side_effect = PermissionError("synthetic execution denial")
+        code, out, _ = self.invoke(["doctor"])
+        self.assertEqual(code, 1)
+        self.assertIn("operator", json.loads(out)["azure_cli"]["action"].lower())
+        self.assertEqual(self.run.call_count, 1)
+        self.assertEqual(self.run.call_args.args[0][1:3], ["account", "show"])
+        self.build_opener.assert_not_called()
 
     def test_check_reads_only_exact_account_and_intended_deployment(self):
         code, out, err = self.invoke(self.command("check"))
@@ -353,6 +365,8 @@ class FoundryHelper(unittest.TestCase):
             "base64": base64.b64encode(credential.encode()),
             "hex": credential.encode().hex().encode(),
             "url": urllib.parse.quote(credential, safe="").encode(),
+            "url-mixed": urllib.parse.quote(credential, safe="").replace("%2F", "%2f").encode(),
+            "url-all": "".join(f"%{byte:02X}" for byte in credential.encode()).encode(),
             "json-unicode": "".join(f"\\u{ord(char):04x}" for char in credential).encode(),
         }
         for encoding, value in variants.items():
@@ -586,6 +600,217 @@ class FoundryHelper(unittest.TestCase):
                 if case == "existing":
                     self.assertEqual(self.output.read_bytes(), b"keep")
                     self.output.unlink()
+                else:
+                    self.assertFalse(self.output.exists())
+
+    def test_denied_output_permission_prevents_authentication_and_spending(self):
+        open_file = Path.open
+
+        def deny_output(path, *args, **kwargs):
+            if path == self.output and args and args[0] == "x+b":
+                raise PermissionError("synthetic write denial")
+            return open_file(path, *args, **kwargs)
+
+        for args in (self.command(), self.key_command()):
+            with self.subTest(auth=args[1]), mock.patch.object(Path, "open", deny_output), \
+                    mock.patch.object(foundry, "read_api_key") as read_key:
+                code, _, err = self.invoke(args)
+                self.assertEqual(code, 1)
+                self.assertIn("Nothing was requested", err)
+                read_key.assert_not_called()
+                self.assert_no_requests()
+                self.assertFalse(self.output.exists())
+
+    def test_partial_output_write_is_removed_without_retry(self):
+        open_file = Path.open
+
+        class ShortWriter:
+            def __init__(self, file):
+                self.file = file
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                self.file.close()
+
+            def fileno(self):
+                return self.file.fileno()
+
+            def write(self, data):
+                return self.file.write(data[:4])
+
+        def shorten_output(path, *args, **kwargs):
+            file = open_file(path, *args, **kwargs)
+            return ShortWriter(file) if path == self.output and args and args[0] == "x+b" else file
+
+        with mock.patch.object(Path, "open", shorten_output):
+            code, _, err = self.invoke(self.command())
+        self.assertEqual(code, 1)
+        self.assertIn("usage", err)
+        self.assertEqual(self.run.call_count, 3)
+        self.build_opener.return_value.open.assert_called_once()
+        self.assertFalse(self.output.exists())
+
+    def test_write_failure_preserves_a_competing_writers_content(self):
+        open_file = Path.open
+        destination = self.output
+        replacement = b"another writer"
+
+        class FailingWriter:
+            def __init__(self, file):
+                self.file = file
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                self.file.close()
+
+            def fileno(self):
+                return self.file.fileno()
+
+            def write(self, data):
+                self.file.write(data[:4])
+                destination.write_bytes(replacement)
+                raise OSError("synthetic write failure")
+
+        def intercept_output(path, *args, **kwargs):
+            file = open_file(path, *args, **kwargs)
+            return FailingWriter(file) if path == destination and args and args[0] == "x+b" else file
+
+        with mock.patch.object(Path, "open", intercept_output):
+            code, _, err = self.invoke(self.command())
+        self.assertEqual(code, 1)
+        self.assertIn("usage", err)
+        self.assertEqual(destination.read_bytes(), replacement)
+        self.build_opener.return_value.open.assert_called_once()
+
+    def test_reflected_audio_does_not_remove_a_competing_writers_output(self):
+        replacement = b"another writer"
+
+        def finish_response():
+            self.output.write_bytes(replacement)
+            return wav_with_credential(False)
+
+        self.response.read.side_effect = finish_response
+        code, _, err = self.invoke(self.command())
+        self.assertEqual(code, 1)
+        self.assertIn("credential", err.lower())
+        self.assertEqual(self.output.read_bytes(), replacement)
+
+    def test_changed_output_identity_is_neither_written_nor_deleted(self):
+        replacement = self.folder / "competing.wav"
+        replacement.write_bytes(b"another writer")
+        real_stat = foundry.os.stat
+        changed = False
+
+        def change_identity(path, *args, **kwargs):
+            if changed and str(path) == str(self.output) and kwargs.get("follow_symlinks") is False:
+                return real_stat(replacement, follow_symlinks=False)
+            return real_stat(path, *args, **kwargs)
+
+        def finish_response():
+            nonlocal changed
+            changed = True
+            return wav_bytes()
+
+        self.response.read.side_effect = finish_response
+        with mock.patch.object(foundry.os, "stat", side_effect=change_identity):
+            code, _, err = self.invoke(self.command())
+        self.assertEqual(code, 1)
+        self.assertIn("changed", err)
+        self.assertEqual(self.output.read_bytes(), b"")
+        self.assertEqual(replacement.read_bytes(), b"another writer")
+
+    def test_output_modified_during_write_is_not_reported_as_success(self):
+        open_file = Path.open
+        destination = self.output
+        replacement = b""
+
+        class InterferingWriter:
+            def __init__(self, file):
+                self.file = file
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                self.file.close()
+
+            def fileno(self):
+                return self.file.fileno()
+
+            def seek(self, offset):
+                return self.file.seek(offset)
+
+            def read(self, size=-1):
+                return self.file.read(size)
+
+            def write(self, data):
+                count = self.file.write(data)
+                destination.write_bytes(replacement)
+                return count
+
+        def intercept_output(path, *args, **kwargs):
+            file = open_file(path, *args, **kwargs)
+            return InterferingWriter(file) if path == destination and args and args[0] == "x+b" else file
+
+        large_wav = wav_bytes(20000)
+        cases = (
+            (wav_bytes(), b"another writer"),
+            (wav_bytes(), b"x" * len(wav_bytes())),
+            (large_wav, large_wav[:-1] + b"X"),
+        )
+        for data, replacement in cases:
+            with self.subTest(length=len(replacement), response_length=len(data)):
+                self.configure_management()
+                self.build_opener.reset_mock()
+                self.response.read.return_value = data
+                with mock.patch.object(Path, "open", intercept_output):
+                    code, _, err = self.invoke(self.command())
+                self.assertEqual(code, 1)
+                self.assertIn("changed", err)
+                self.assertEqual(self.output.read_bytes(), replacement)
+                self.build_opener.return_value.open.assert_called_once()
+                self.output.unlink()
+
+    def test_synthesis_saves_wav_larger_than_a_readback_chunk(self):
+        data = wav_bytes(20000)
+        self.response.read.return_value = data
+        code, _, err = self.invoke(self.command())
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(self.output.read_bytes(), data)
+        self.build_opener.return_value.open.assert_called_once()
+
+    def test_missing_cli_and_denied_access_refer_setup_to_operator(self):
+        self.which.return_value = None
+        code, out, _ = self.invoke(["doctor"])
+        self.assertEqual(code, 1)
+        self.assertIn("operator", json.loads(out)["azure_cli"]["action"].lower())
+        self.assert_no_requests()
+
+        for auth in ("entra", "key"):
+            for status in (401, 403):
+                with self.subTest(auth=auth, status=status):
+                    message = foundry.http_failure(status, auth)
+                    self.assertNotRegex(message, r"(?i)run az login|use microsoft entra id|changing account settings")
+                    if status == 403:
+                        self.assertIn("operator", message.lower())
+
+    def test_denied_account_read_does_not_try_setup_or_key_fallback(self):
+        self.arm_request.side_effect = foundry.FoundryError(
+            "Could not read the account; refer setup to the operator."
+        )
+        with mock.patch.dict(foundry.os.environ, {foundry.KEY_ENV: SECRET}):
+            code, _, err = self.invoke(self.command())
+        self.assertEqual(code, 1)
+        self.assertIn("account", err.lower())
+        self.assertIn("operator", err.lower())
+        self.assertEqual(self.run.call_count, 2)
+        self.arm_request.assert_called_once()
+        self.build_opener.assert_not_called()
+        self.assertFalse(self.output.exists())
 
     def test_synthesis_sends_bearer_exact_text_and_preserves_complete_wav(self):
         code, out, err = self.invoke(self.command(extra=("--api-version", "2025-04-01-preview")))
@@ -970,7 +1195,7 @@ class FoundryHelper(unittest.TestCase):
                 self.run.side_effect = [completed(context()), token(ARM_SECRET), error]
                 code, _, err = self.invoke(self.command())
                 self.assertEqual(code, 1)
-                self.assertIn("az login", err)
+                self.assertIn("operator", err)
                 self.build_opener.assert_not_called()
                 self.assertFalse(self.output.exists())
 
@@ -981,7 +1206,7 @@ class FoundryHelper(unittest.TestCase):
         with mock.patch.dict(foundry.os.environ, {foundry.KEY_ENV: SECRET}):
             code, out, err = self.invoke(self.command())
         self.assertEqual(code, 1)
-        self.assertIn("az login", err)
+        self.assertIn("operator", err)
         self.assertNotIn(SECRET, out + err + repr(self.run.call_args_list))
         self.assertEqual(self.run.call_count, 3)
         self.build_opener.assert_not_called()
@@ -1029,7 +1254,7 @@ class FoundryHelper(unittest.TestCase):
 
     def test_key_escaped_in_valid_wav_is_never_saved(self):
         key = 'synthetic+key/with?escaped="characters'
-        for encoding in ("url", "json"):
+        for encoding in ("url", "url-mixed", "url-all", "json"):
             with self.subTest(encoding=encoding), mock.patch.dict(foundry.os.environ, {foundry.KEY_ENV: key}):
                 if self.output.exists():
                     self.output.unlink()
@@ -1039,7 +1264,11 @@ class FoundryHelper(unittest.TestCase):
                 self.assertEqual(code, 1)
                 self.assertIn("credential", err.lower())
                 self.assertNotIn(key, out + err)
-                escaped = urllib.parse.quote(key, safe="") if encoding == "url" else json.dumps(key)[1:-1]
+                escaped = urllib.parse.quote(key, safe="") if encoding.startswith("url") else json.dumps(key)[1:-1]
+                if encoding == "url-mixed":
+                    escaped = escaped.replace("%2F", "%2f")
+                elif encoding == "url-all":
+                    escaped = "".join(f"%{byte:02X}" for byte in key.encode())
                 self.assertNotIn(escaped, out + err)
                 self.assertFalse(self.output.exists())
                 self.run.assert_not_called()
@@ -1083,7 +1312,7 @@ class FoundryHelper(unittest.TestCase):
         ]
         code, _, err = self.invoke(self.command())
         self.assertEqual(code, 1)
-        self.assertIn("az login", err)
+        self.assertIn("operator", err)
         self.build_opener.assert_not_called()
         self.assertFalse(self.output.exists())
 
@@ -1097,6 +1326,21 @@ class FoundryHelper(unittest.TestCase):
                 self.assertEqual(code, 1)
                 self.assertIn("connectivity", err)
                 self.assertFalse(self.output.exists())
+
+    def test_entra_inference_denial_does_not_fall_back_to_available_key(self):
+        self.build_opener.return_value.open.side_effect = urllib.error.HTTPError(
+            ENDPOINT, 403, "denied", {}, io.BytesIO()
+        )
+        with mock.patch.dict(foundry.os.environ, {foundry.KEY_ENV: SECRET}):
+            code, _, err = self.invoke(self.command())
+        self.assertEqual(code, 1)
+        self.assertIn("operator", err)
+        self.assertEqual(self.run.call_count, 3)
+        self.build_opener.return_value.open.assert_called_once()
+        request = self.build_opener.return_value.open.call_args.args[0]
+        self.assertIsNotNone(request.get_header("Authorization"))
+        self.assertIsNone(request.get_header("Api-key"))
+        self.assertFalse(self.output.exists())
 
     def test_key_http_error_does_not_read_or_expose_response_body(self):
         body = io.BytesIO(SECRET.encode())
@@ -1189,7 +1433,7 @@ class FoundryHelper(unittest.TestCase):
                 def open_with_failure(path, *args, **kwargs):
                     handle = original_open(path, *args, **kwargs)
                     mode = args[0] if args else kwargs.get("mode", "r")
-                    if path != self.output or mode != "xb":
+                    if path != self.output or mode != "x+b":
                         return handle
 
                     class PartialWriter:
@@ -1198,6 +1442,9 @@ class FoundryHelper(unittest.TestCase):
 
                         def __exit__(self, *exc):
                             handle.close()
+
+                        def fileno(self):
+                            return handle.fileno()
 
                         def write(self, data):
                             written = handle.write(data[:4])

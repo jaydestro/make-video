@@ -54,13 +54,13 @@ def run_az(arguments, failure):
     executable = shutil.which("az")
     if not executable:
         raise FoundryError(
-            "Setup needed: Azure CLI is missing. Install it separately, then run "
-            "az login. This optional helper does not require gh, Bicep, or azd."
+            "Setup needed: Azure CLI is missing. Refer installation and authentication "
+            "to an authorized operator. This helper does not require gh, Bicep, or azd."
         )
     try:
         result = subprocess.run(
             [executable, *arguments, "--only-show-errors"],
-            capture_output=True, text=True, encoding="utf-8", timeout=90, check=False,
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=90, check=False,
         )
     except Exception:
         raise FoundryError(failure) from None
@@ -73,7 +73,8 @@ def management_tenant(subscription):
     raw = run_az(
         ["account", "show", "--subscription", subscription,
          "--query", "{id:id,tenantId:tenantId,environmentName:environmentName}", "-o", "json"],
-        "Could not read the selected Azure CLI account. Run az login and verify the subscription.",
+        "Could not read the selected Azure CLI account. Verify the identity and subscription; "
+        "refer authentication setup to the operator.",
     )
     try:
         context = json.loads(raw)
@@ -134,7 +135,7 @@ def proxy_settings(host, markers):
     proxy = proxies.get("https") or proxies.get("all")
     if not proxy or urllib.request.proxy_bypass(host):
         return proxies, None
-    if any(marker in proxy.encode("utf-8") for marker in markers):
+    if contains_credential(proxy.encode("utf-8"), markers):
         raise FoundryError("The proxy configuration contains an active credential; no request was made.")
     if "://" not in proxy:
         proxy = "http://" + proxy
@@ -205,17 +206,17 @@ def arm_request(url, credential, failure):
 def arm_get(resource_id, credential, failure):
     url = ARM_ORIGIN + urllib.parse.quote(resource_id, safe="/") + "?api-version=" + ARM_VERSION
     markers = credential_markers(credential)
-    if any(marker in url.encode("ascii") for marker in markers):
+    if contains_credential(url.encode("ascii"), markers):
         raise FoundryError("The management request URL contains the active credential; nothing was requested.")
     raw = arm_request(url, credential, failure)
-    if not isinstance(raw, bytes) or any(marker in raw for marker in markers):
+    if not isinstance(raw, bytes) or contains_credential(raw, markers):
         raise FoundryError("Azure management returned invalid data or reflected an active credential.")
     try:
         data = json.loads(raw)
     except (ValueError, TypeError):
         raise FoundryError("Azure returned invalid management-plane JSON.") from None
     normalized = json.dumps(data, ensure_ascii=True).encode("ascii")
-    if any(marker in normalized for marker in markers):
+    if contains_credential(normalized, markers):
         raise FoundryError("Azure management reflected an active credential.")
     if not isinstance(data, dict) or str(data.get("id", "")).lower() != resource_id.lower():
         raise FoundryError("Azure returned a different or unidentified resource; refusing to continue.")
@@ -265,7 +266,7 @@ def read_api_key(name, known_markers=None):
     remember_credential(known_markers, key)
     if not key:
         raise FoundryError(
-            f"Set {name} to the account's API key in this environment, or use Microsoft Entra ID. "
+            f"Set {name} privately in this environment, or refer the blocker to the operator. "
             "Never paste keys into chat. Nothing was requested."
         )
     if not re.fullmatch(r"[\x21-\x7e]{16,512}", key):
@@ -291,6 +292,15 @@ def credential_markers(credential):
     }
 
 
+def contains_credential(data, markers):
+    if any(marker in data for marker in markers):
+        return True
+    if b"%" not in data:
+        return False
+    decoded = urllib.parse.unquote_to_bytes(data)
+    return any(marker in decoded for marker in markers)
+
+
 def remember_credential(markers, credential):
     if markers is None or not isinstance(credential, str) or not credential:
         return
@@ -302,7 +312,7 @@ def remember_credential(markers, credential):
 
 def guarded_print(message, markers, stream, fallback):
     for candidate in (message, fallback):
-        if candidate and not any(marker in candidate.encode("utf-8") for marker in markers):
+        if candidate and not contains_credential(candidate.encode("utf-8"), markers):
             print(candidate, file=stream)
             return
 
@@ -311,7 +321,8 @@ def report_json(report, markers):
     output = json.dumps(report, indent=2)
     endpoint = report.get("account", {}).get("endpoint", "")
     endpoint_bytes = endpoint.encode("ascii") if isinstance(endpoint, str) else b""
-    if any(marker in output.encode("utf-8") or marker.lower() in endpoint_bytes for marker in markers):
+    if (contains_credential(output.encode("utf-8"), markers)
+            or any(marker.lower() in endpoint_bytes for marker in markers)):
         raise FoundryError("Azure management metadata reflected an active credential; no metadata was printed.")
     return output
 
@@ -322,7 +333,8 @@ def inspect_target(account_id, deployment, defer_on_success=False, known_markers
     tenant = management_tenant(subscription)
     credential = azure_token(
         subscription, tenant, ["--resource-type", "arm"],
-        "Could not obtain an ARM token. Run az login and verify the selected subscription and tenant.",
+        "Could not obtain an ARM token. Verify the selected subscription and tenant; "
+        "refer authentication setup to the operator.",
         known_markers,
     )
     markers = credential_markers(credential)
@@ -331,8 +343,8 @@ def inspect_target(account_id, deployment, defer_on_success=False, known_markers
     try:
         account = arm_get(
             account_id, credential,
-            "Could not read the account. Run az login and verify the subscription, "
-            "account ARM ID, management-plane read permission (for example Reader), HTTPS proxy, and CA trust.",
+            "Could not read the account. Verify the identity, subscription, account ARM ID, "
+            "account-scoped management-plane read permission, HTTPS proxy and CA trust; refer setup to the operator.",
         )
         properties = account.get("properties") or {}
         if not isinstance(properties, dict):
@@ -347,8 +359,8 @@ def inspect_target(account_id, deployment, defer_on_success=False, known_markers
         target = arm_get(
             account_id + "/deployments/" + deployment, credential,
             "Setup needed: could not read the intended deployment. Verify it exists "
-            "in this account, and check az login and management-plane read permission. "
-            "A gpt-4o-mini-tts deployment must be provisioned separately.",
+            "in this account and check management-plane read permission. Refer a missing "
+            "gpt-4o-mini-tts deployment to the operator.",
         )
         properties = target.get("properties") or {}
         if not isinstance(properties, dict) or not isinstance(properties.get("model"), dict):
@@ -392,14 +404,14 @@ def doctor(render_tools=False, auth="entra", key_env=KEY_ENV, known_markers=None
         if present:
             remember_credential(markers, key_value)
             remember_credential(known_markers, key_value)
-        name_withheld = any(marker in key_env.encode("utf-8") for marker in markers)
+        name_withheld = contains_credential(key_env.encode("utf-8"), markers)
         report["api_key"] = {"environment_variable": None if name_withheld else key_env, "present": present,
                              "note": "Presence only; the value is never printed or validated against Azure."}
         if name_withheld:
             report["api_key"]["name_withheld"] = True
         if not present:
-            report["api_key"]["action"] = (f"Set {key_env} in this environment yourself, "
-                                           "or use Microsoft Entra ID. Never paste keys into chat.")
+            report["api_key"]["action"] = (f"Set {key_env} privately in this environment, or refer "
+                                           "the blocker to the operator. Never paste keys into chat.")
         cli["required_for_key_auth"] = False
         auth_ready = present
     else:
@@ -409,8 +421,7 @@ def doctor(render_tools=False, auth="entra", key_env=KEY_ENV, known_markers=None
                 raw = run_az(
                     ["account", "show", "--query", "{id:id,environmentName:environmentName}",
                      "--output", "json"],
-                    "No usable Azure CLI account context. Run az login "
-                    "(or az login --use-device-code), then rerun doctor.",
+                    "No usable Azure CLI account context; refer authentication setup to the operator.",
                 )
                 account = json.loads(raw)
                 if not isinstance(account, dict) or not account.get("id"):
@@ -421,9 +432,10 @@ def doctor(render_tools=False, auth="entra", key_env=KEY_ENV, known_markers=None
                 if not cli["public_cloud"]:
                     cli["action"] = "This helper supports Azure public cloud (AzureCloud) only."
             except (FoundryError, ValueError, TypeError):
-                cli["action"] = "Run az login (or az login --use-device-code), then rerun doctor."
+                cli["action"] = "Refer authentication setup to an authorized operator, then rerun doctor."
         else:
-            cli["action"] = "Install Azure CLI separately, then run az login. No automatic installation or login."
+            cli["action"] = ("Refer Azure CLI installation and authentication to an authorized operator. "
+                             "No automatic installation or login.")
         auth_ready = cli.get("public_cloud", False)
     if render_tools:
         report["optional_video_render_tools"] = {
@@ -434,9 +446,9 @@ def doctor(render_tools=False, auth="entra", key_env=KEY_ENV, known_markers=None
     ready = report["python"]["supported"] and auth_ready
     report["local_prerequisites_ready"] = ready
     output = json.dumps(report, indent=2)
-    if any(marker in output.encode("utf-8") for marker in markers):
+    if contains_credential(output.encode("utf-8"), markers):
         message = "Key metadata withheld."
-        if not any(marker in message.encode("utf-8") for marker in markers):
+        if not contains_credential(message.encode("utf-8"), markers):
             print(message, file=sys.stderr)
         return 1
     print(output)
@@ -457,13 +469,13 @@ def http_failure(status, auth="entra"):
         actions = {
             401: "Verify that the API key belongs to this account and endpoint.",
             403: "Key authentication may be disabled on this account, or network access is restricted. "
-                 "Use Microsoft Entra ID or get approval before changing account settings.",
+                 "Report the blocker to the operator; do not change shared settings or switch authentication automatically.",
         }
     else:
         actions = {
-            401: f"Run az login and verify the token audience is {AUDIENCE}.",
+            401: f"Verify the identity and token audience is {AUDIENCE}; refer authentication setup to the operator.",
             403: "Verify the caller's inference role (for example Cognitive Services OpenAI User) "
-                 "and account network access. Role changes must be approved separately.",
+                 "and account network access. Refer setup to the operator; do not escalate or change shared settings.",
         }
     actions.update({
         404: "Verify the account endpoint, deployment name, and speech API version.",
@@ -511,6 +523,15 @@ def validate_wav(data):
         raise FoundryError("Speech returned an invalid, empty, unsupported, or truncated WAV; no output saved.") from None
 
 
+def matches_prefix(output, data, length):
+    output.seek(0)
+    for offset in range(0, length, 65536):
+        size = min(65536, length - offset)
+        if output.read(size) != data[offset:offset + size]:
+            return False
+    return True
+
+
 def synthesize(args, known_markers=None):
     if not args.approve_synthesis:
         raise FoundryError("Synthesis may incur charges. Explicit --approve-synthesis is required for this run.")
@@ -528,101 +549,132 @@ def synthesize(args, known_markers=None):
         raise FoundryError("Use a built-in voice ID supported by the deployment, for example alloy.")
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}(?:-preview)?", args.api_version):
         raise FoundryError("Use an explicit speech API version such as 2025-03-01-preview.")
-    management_credential = None
-    report = None
-    if args.auth == "key":
-        if args.account_id or not args.endpoint:
-            raise FoundryError("Key auth uses --endpoint https://NAME.openai.azure.com instead of --account-id.")
-        validate_deployment(args.deployment)
-        endpoint = trusted_endpoint(args.endpoint)
-        credential = read_api_key(args.api_key_env, known_markers)
-        headers = {"api-key": credential}
-    else:
-        if args.endpoint or not args.account_id:
-            raise FoundryError("Microsoft Entra auth uses --account-id; the endpoint is read from Azure.")
-        subscription, endpoint, tenant, management_credential, report = inspect_target(
-            args.account_id, args.deployment, defer_on_success=True, known_markers=known_markers
-        )
-        credential = azure_token(
-            subscription, tenant, ["--resource", AUDIENCE],
-            "Could not obtain an inference token. Run az login and verify access to the target subscription.",
-            known_markers,
-        )
-        headers = {"Authorization": "Bearer " + credential}
-    markers = credential_markers(credential)
-    if management_credential:
-        markers.update(credential_markers(management_credential))
-    if report:
-        print(report_json(report, markers))
-    text_bytes = text.encode("utf-8")
-    if any(marker in text_bytes for marker in markers):
-        raise FoundryError("Narration text contains the active credential. Nothing was requested.")
-    arguments = (
-        args.account_id, args.endpoint, args.deployment, args.voice, args.api_version,
-        args.api_key_env, args.text_file, args.out,
-    )
-    if any(marker in str(value).encode("utf-8") for value in arguments if value is not None
-           for marker in markers):
-        raise FoundryError("A command argument contains the active credential. Nothing was requested.")
-    url = (endpoint + "/openai/deployments/" + urllib.parse.quote(args.deployment, safe="")
-           + "/audio/speech?" + urllib.parse.urlencode({"api-version": args.api_version}))
-    url_bytes, endpoint_bytes = url.encode("ascii"), endpoint.encode("ascii")
-    # Hostnames are canonicalized to lowercase, but URL paths remain case-sensitive.
-    if any(marker in url_bytes or marker.lower() in endpoint_bytes for marker in markers):
-        raise FoundryError("The request URL contains the active credential. Nothing was requested.")
-    payload = json.dumps({"model": args.deployment, "voice": args.voice,
-                          "input": text, "response_format": "wav"}).encode("utf-8")
+    # Reserve before authentication so a known write denial cannot incur charges.
     try:
-        proxies, scheme = proxy_settings(urllib.parse.urlsplit(endpoint).hostname, markers)
-        if scheme in ("https", "socks4", "socks4a", "socks5", "socks5h"):
-            data = _requests_speech_post(url, headers, payload, scheme, args.auth)
-        else:
-            request = urllib.request.Request(
-                url, method="POST", headers={**headers, "Content-Type": "application/json"}, data=payload,
+        output = args.out.open("x+b", buffering=0)
+    except OSError:
+        raise FoundryError("Could not reserve a fresh WAV output. Nothing was requested.") from None
+    reserved = None
+    completed = False
+    writing = False
+    try:
+        with output:
+            reserved = os.fstat(output.fileno())
+            management_credential = None
+            report = None
+            if args.auth == "key":
+                if args.account_id or not args.endpoint:
+                    raise FoundryError("Key auth uses --endpoint https://NAME.openai.azure.com instead of --account-id.")
+                validate_deployment(args.deployment)
+                endpoint = trusted_endpoint(args.endpoint)
+                credential = read_api_key(args.api_key_env, known_markers)
+                headers = {"api-key": credential}
+            else:
+                if args.endpoint or not args.account_id:
+                    raise FoundryError("Microsoft Entra auth uses --account-id; the endpoint is read from Azure.")
+                subscription, endpoint, tenant, management_credential, report = inspect_target(
+                    args.account_id, args.deployment, defer_on_success=True, known_markers=known_markers
+                )
+                credential = azure_token(
+                    subscription, tenant, ["--resource", AUDIENCE],
+                    "Could not obtain an inference token. Verify the target identity and subscription; "
+                    "refer authentication setup to the operator.",
+                    known_markers,
+                )
+                headers = {"Authorization": "Bearer " + credential}
+            markers = credential_markers(credential)
+            if management_credential:
+                markers.update(credential_markers(management_credential))
+            if report:
+                print(report_json(report, markers))
+            if contains_credential(text.encode("utf-8"), markers):
+                raise FoundryError("Narration text contains the active credential. Nothing was requested.")
+            arguments = (
+                args.account_id, args.endpoint, args.deployment, args.voice, args.api_version,
+                args.api_key_env, args.text_file, args.out,
             )
-            opener = urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler(proxies))
-            with opener.open(request, timeout=120) as response:
-                if response.status != 200:
-                    raise FoundryError(http_failure(response.status, args.auth))
-                data = response.read()
-    except urllib.error.HTTPError as error:
-        message = http_failure(error.code, args.auth)
-        try:
-            error.close()
-        except Exception:
-            pass
-        raise FoundryError(message) from None
+            if any(contains_credential(str(value).encode("utf-8"), markers)
+                   for value in arguments if value is not None):
+                raise FoundryError("A command argument contains the active credential. Nothing was requested.")
+            url = (endpoint + "/openai/deployments/" + urllib.parse.quote(args.deployment, safe="")
+                   + "/audio/speech?" + urllib.parse.urlencode({"api-version": args.api_version}))
+            url_bytes, endpoint_bytes = url.encode("ascii"), endpoint.encode("ascii")
+            # Hostnames are canonicalized to lowercase, but URL paths remain case-sensitive.
+            if (contains_credential(url_bytes, markers)
+                    or any(marker.lower() in endpoint_bytes for marker in markers)):
+                raise FoundryError("The request URL contains the active credential. Nothing was requested.")
+            payload = json.dumps({"model": args.deployment, "voice": args.voice,
+                                  "input": text, "response_format": "wav"}).encode("utf-8")
+            try:
+                proxies, scheme = proxy_settings(urllib.parse.urlsplit(endpoint).hostname, markers)
+                if scheme in ("https", "socks4", "socks4a", "socks5", "socks5h"):
+                    data = _requests_speech_post(url, headers, payload, scheme, args.auth)
+                else:
+                    request = urllib.request.Request(
+                        url, method="POST", headers={**headers, "Content-Type": "application/json"}, data=payload,
+                    )
+                    opener = urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler(proxies))
+                    with opener.open(request, timeout=120) as response:
+                        if response.status != 200:
+                            raise FoundryError(http_failure(response.status, args.auth))
+                        data = response.read()
+            except urllib.error.HTTPError as error:
+                message = http_failure(error.code, args.auth)
+                try:
+                    error.close()
+                except Exception:
+                    pass
+                raise FoundryError(message) from None
+            except FoundryError:
+                raise
+            except Exception:
+                raise FoundryError(
+                    "Speech request failed. Check HTTPS connectivity and account network access. "
+                    "No automatic retry was made; verify usage before retrying."
+                ) from None
+            if not isinstance(data, bytes):
+                raise FoundryError("Speech returned an invalid response; no output saved.")
+            if contains_credential(data, markers):
+                raise FoundryError(
+                    "Speech WAV contained the active credential; no output saved. Verify usage before retrying."
+                )
+            seconds = validate_wav(data)
+            current = os.stat(args.out, follow_symlinks=False)
+            if (not os.path.samestat(reserved, current) or current.st_size != 0
+                    or current.st_mtime_ns != reserved.st_mtime_ns):
+                raise FoundryError("Output changed during the request; refusing overwriting.")
+            writing = True
+            if output.write(data) != len(data):
+                raise OSError("Incomplete output write")
+            # Another process can still open the reserved path; verify the bytes we wrote.
+            if not matches_prefix(output, data, len(data)):
+                writing = False
+                raise FoundryError("Output changed while saving; refusing overwriting.")
+            current = os.stat(args.out, follow_symlinks=False)
+            if not os.path.samestat(reserved, current) or current.st_size != len(data):
+                writing = False
+                raise FoundryError("Output changed while saving; refusing overwriting.")
+        completed = True
     except FoundryError:
         raise
     except Exception:
-        raise FoundryError(
-            "Speech request failed. Check HTTPS connectivity and account network access. "
-            "No automatic retry was made; verify usage before retrying."
-        ) from None
-    if not isinstance(data, bytes):
-        raise FoundryError("Speech returned an invalid response; no output saved.")
-    if any(marker in data for marker in markers):
-        raise FoundryError(
-            "Speech WAV contained the active credential; no output saved. Verify usage before retrying."
-        )
-    seconds = validate_wav(data)
-    created = False
-    saved = False
-    try:
-        with args.out.open("xb") as output:
-            created = True
-            if output.write(data) != len(data):
-                raise OSError("Incomplete WAV write")
-        saved = True
-    except Exception:
-        raise FoundryError(
-            "Could not save WAV without overwriting an existing file. "
-            "Check the output path and verify usage before retrying."
-        ) from None
+        raise FoundryError("Could not save the reserved WAV. Check the output path and request usage.") from None
     finally:
-        if created and not saved:
+        if not completed and reserved is not None:
             try:
-                args.out.unlink()
+                current = os.stat(args.out, follow_symlinks=False)
+                if os.path.samestat(reserved, current):
+                    if writing and current.st_size <= len(data):
+                        with args.out.open("rb") as partial:
+                            matches = (os.path.samestat(reserved, os.fstat(partial.fileno()))
+                                       and matches_prefix(partial, data, current.st_size))
+                        after = os.stat(args.out, follow_symlinks=False)
+                        if (matches and os.path.samestat(reserved, after)
+                                and after.st_size == current.st_size
+                                and after.st_mtime_ns == current.st_mtime_ns):
+                            args.out.unlink()
+                    elif not writing and current.st_size == 0 and current.st_mtime_ns == reserved.st_mtime_ns:
+                        args.out.unlink()
             except OSError:
                 pass
     guarded_print(f"Saved validated WAV: {args.out} ({seconds:.3f}s).", markers, sys.stdout, "Saved output.")

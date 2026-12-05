@@ -2,11 +2,15 @@
 
 Local models cost nothing per speech request and can run offline. Choose Foundry if you prefer a managed model to installing voice weights. Foundry bills usage to your Azure subscription. No account is needed to play this repo's [six local samples](../examples/voices/README.md).
 
+Discovery, onboarding and video production do not install packages, sign in, create resources, assign roles or change shared security settings. Missing setup is a separate, explicitly authorized operator task. Permission for setup, text transfer, a sample and a full take are distinct.
+
 ## Install and sign in
 
-In agent chat, use **`/make-video foundry`** or say **"Set up Foundry for narration."** This configures the provider; paid speech still requires separate permission. Use `/make-video onboarding` when you also want the workspace readiness and narrated-video proof.
+In agent chat, use **`/make-video foundry`** or say **"Set up Foundry for narration."** The agent checks the existing route and presents an operator handoff for missing setup; paid speech still requires separate permission. Use `/make-video onboarding` when you also want the workspace readiness and narrated-video proof.
 
-For Foundry narration on your computer, the agent uses **Microsoft Entra ID** by default: install **Azure CLI** and sign in. If your account allows key authentication, you can [specify an API key](#use-an-api-key-instead) instead. The bundled helper also needs **Python 3.10+**. Direct connections and HTTP proxies need no extra Python packages; HTTPS and SOCKS proxies have the requirements described [below](#management-connectivity). Azure CLI is `az`; GitHub CLI (`gh`), Azure Developer CLI (`azd`), Bicep, and local voice-model downloads are not required.
+For Foundry narration on your computer, the agent uses an existing **Microsoft Entra ID** session by default. For Entra, the bundled helper needs **Python 3.10+** and Azure CLI. Direct connections and HTTP proxies need no extra Python packages; HTTPS and SOCKS proxies have the requirements described [below](#management-connectivity). If you explicitly specify API-key authentication, see the [key procedure](#use-an-api-key-instead); it does not require Azure CLI. Azure CLI is `az`; GitHub CLI (`gh`), Azure Developer CLI (`azd`), Bicep, and local voice-model downloads are not required.
+
+The following installation and sign-in steps are **operator-only**, after approval of the host, source, scope and any costs. The video agent reports missing dependencies but does not execute these steps or answer privilege prompts.
 
 | Platform | Azure CLI setup |
 | --- | --- |
@@ -14,7 +18,7 @@ For Foundry narration on your computer, the agent uses **Microsoft Entra ID** by
 | macOS | With Homebrew: `brew update && brew install azure-cli`. See [macOS installation](https://learn.microsoft.com/cli/azure/install-azure-cli-macos). |
 | Linux | Follow the [official instructions for your distribution](https://learn.microsoft.com/cli/azure/install-azure-cli-linux), including Microsoft's package repository. Do not assume a distribution's default `apt` repository contains Azure CLI. |
 
-Ask the agent to help with missing dependencies; it must ask before installing them. Install Python from [python.org](https://www.python.org/downloads/) or your OS package manager only if needed. FFmpeg/ffprobe and fonts are needed for the standard **video renderer**, not for the speech API itself.
+The operator can install Python from [python.org](https://www.python.org/downloads/) or an approved OS package source only if needed. FFmpeg/ffprobe and fonts are needed for the standard **video renderer**, not for the speech API itself.
 
 Run these commands in the same environment that will generate narration:
 
@@ -42,19 +46,19 @@ $env:AZURE_OPENAI_API_KEY = Read-Host "API key" -MaskInput
 read -rs AZURE_OPENAI_API_KEY && export AZURE_OPENAI_API_KEY
 ```
 
-Azure CLI isn't needed for key authentication. Then tell the agent to use it, for example `Use my API key for Foundry narration.` The agent uses Entra unless you specify a key, even when the variable is set. Never paste the key into chat; the agent records only that you specified a key and the variable name. Accounts with `disableLocalAuth: true`, including those onboarding creates for Entra, reject keys.
+Azure CLI isn't needed for key authentication. Then tell the agent to use it, for example `Use my API key for Foundry narration.` The agent uses Entra unless you specify a key, even when the variable is set. Never paste the key into chat; the agent records only that you specified a key and the variable name. Accounts with `disableLocalAuth: true`, including those an operator creates for Entra, reject keys.
 
 ## What onboarding needs from you
 
 An Azure account alone is not enough. After sign-in, the agent discovers resources and asks only unanswered choices, one at a time:
 
-1. **Target:** tenant/subscription, reuse or create a Foundry account, and a region if creating one. Existing endpoints and deployment IDs are discovered rather than typed from memory.
-2. **Permission to fill the gaps:** the proposed account/deployment, model version, capacity, authentication method (Entra unless you specify an API key), required role assignment and `Owner` tag if creating resources. An account plus a TTS deployment suffices; no project or voice agent is needed.
+1. **Target:** tenant/subscription, an existing Foundry account, calling identity and spend limit. Existing endpoints and deployment IDs are discovered rather than typed from memory.
+2. **Operator handoff for gaps:** identify the exact tenant, subscription, resource group, region, account, principal, account-scoped role, model version, capacity, tags and expected cost. An account plus a TTS deployment suffices; no project or voice agent is needed. The video agent does not create resources or assign roles, even when the user has permission.
 3. **Permission to test:** exact sample text ("Hello, world!" for onboarding), voice, expected cost and budget. This is separate from permission to provision and does not authorize full narration.
 
-The agent verifies provider registration, model availability, quota, network reachability and permissions. Provisioning requires resource-management access; inference with Entra requires `Cognitive Services OpenAI User` scoped to the account, while an API key needs no role. Role assignments require separate RBAC permission. If you lack it, onboarding supplies the administrator with the principal, account scope and requested role; it does not ask everyone to become subscription Owner.
+The agent checks the existing route where access permits; successful discovery does not prove inference. Provisioning requires resource-management access; inference with Entra requires `Cognitive Services OpenAI User` scoped to the account, while an API key needs no role. Role assignments require separate RBAC permission. The operator receives the principal, account scope and requested role; onboarding does not request subscription Owner.
 
-New accounts use `AIServices`, SKU `S0`, a custom subdomain and, unless you specify API-key auth, `disableLocalAuth: true`. Existing shared networking/authentication settings are not changed without separate approval. The agent never switches to a key on its own. Saving preferences never saves a key, token or future spending permission.
+For approved new accounts, the operator uses `AIServices`, SKU `S0`, a custom subdomain and, unless you specify API-key auth, `disableLocalAuth: true` at creation. Preserve existing shared networking and authentication settings; never change them as a workaround. The agent never switches to a key on its own. Saving preferences never saves a key, token or future spending permission.
 
 ## Cross-platform helper
 
@@ -76,7 +80,7 @@ For a standalone installation, the agent resolves the actual installed folder; n
 
 ### Management connectivity
 
-The management phase of Entra `check` and `synthesize` uses HTTPS GETs to the fixed public-cloud Azure management host and refuses redirects. The helper honors HTTPS proxy and bypass environment settings for management and speech. Direct connections and HTTP proxies use the Python standard library. An HTTPS proxy requires a compatible `requests` package in the Python environment running the helper; a SOCKS proxy also requires its SOCKS dependencies, such as `requests[socks]`. If these are missing, the helper stops before making that request. Unlike `az rest`, it cannot use packages bundled privately with Azure CLI. Ask before installing anything.
+The management phase of Entra `check` and `synthesize` uses HTTPS GETs to the fixed public-cloud Azure management host and refuses redirects. The helper honors HTTPS proxy and bypass environment settings for management and speech. Direct connections and HTTP proxies use the Python standard library. An HTTPS proxy requires a compatible `requests` package in the Python environment running the helper; a SOCKS proxy also requires its SOCKS dependencies, such as `requests[socks]`. If these are missing, the helper stops before making that request. Unlike `az rest`, it cannot use packages bundled privately with Azure CLI. Refer any package installation to an authorized operator.
 
 For management reads, `REQUESTS_CA_BUNDLE` and `CURL_CA_BUNDLE` are supported; the `requests`-based proxy route also honors them for speech. Standard-library speech instead uses Python's default trust settings. Certificate verification remains enabled. Python's default trust store can differ from Azure CLI's bundled certificate store. Custom enterprise proxy authentication and certificate configurations may therefore require adjustment; they are not guaranteed to behave identically to `az rest`. `doctor` does not test proxy or TLS connectivity.
 
@@ -86,7 +90,7 @@ After approval, put the exact authorized text in a UTF-8 file in a fresh private
 py .github\skills\make-video\scripts\foundry.py synthesize --account-id "<account-ARM-ID>" --deployment "<deployment-name>" --voice alloy --text-file ".local\foundry-v1\text.txt" --out ".local\foundry-v1\narration.wav" --approve-synthesis
 ```
 
-On macOS/Linux use `python3` and forward-slash paths. Choose a voice supported by the selected model; `alloy` is an example, not a Speech HD voice. The approval flag records an operator decision for this invocation; it is **not a billing cap**. The helper uses Azure CLI to obtain Entra tokens in memory, derives the OpenAI endpoint from ARM, sends one exact-text speech request, validates the WAV, and refuses to overwrite an existing take. It checks metadata, request URLs, narration and WAV data against the known active management and inference credentials in raw or common encoded forms; this does not detect every encoding or other secrets. A successful management report is held until the inference credential is known, so a failed inference-token acquisition may omit it. It removes partial files from failed writes when possible. A rejected response may still have incurred charges; verify usage before retrying. It does not retry billed requests automatically. The CLI helper currently targets Azure public cloud and `gpt-4o-mini-tts`; use another explicitly verified route for other clouds or models.
+On macOS/Linux use `python3` and forward-slash paths. Choose a voice supported by the selected model; `alloy` is an example, not a Speech HD voice. The approval flag records an operator decision for this invocation; it is **not a billing cap**. The helper reserves a fresh output before authentication, derives the OpenAI endpoint from ARM, sends one exact-text speech request, validates the WAV, and refuses a path that already exists. Use a private output directory because concurrent writers are not locked out. It checks metadata, request URLs, narration and WAV data against the known active management and inference credentials in raw or common encoded forms; this does not detect every encoding or other secrets. A successful management report is held until the inference credential is known, so a failed inference-token acquisition may omit it. It attempts to remove unchanged placeholders and matching partial files; a hard stop or filesystem denial can leave files behind. A rejected response may still have incurred charges; verify usage before retrying. It does not retry billed requests automatically. The CLI helper currently targets Azure public cloud and `gpt-4o-mini-tts`; use another explicitly verified route for other clouds or models.
 
 With an API key, run `doctor --auth key`, then replace `--account-id` with the key options. `check` needs Entra, so confirm the deployment's model in the portal:
 
@@ -96,7 +100,7 @@ py .github\skills\make-video\scripts\foundry.py synthesize --auth key --endpoint
 
 The helper reads the key from `AZURE_OPENAI_API_KEY` (or the variable named by `--api-key-env`), sends it only to the trusted `openai.azure.com` endpoint, and never prints it.
 
-If a call fails, distinguish missing sign-in, incorrect tenant/subscription, missing deployment, inference-role propagation, a rejected or disabled key, network restrictions and quota. Do not fix a 403 by enabling key authentication or opening a shared account's firewall without explicit approval.
+If a call fails, distinguish missing sign-in, incorrect tenant/subscription, missing deployment, inference-role propagation, a rejected or disabled key, network restrictions and quota. Refer required setup to the operator; do not fix a 403 by enabling key authentication or opening a shared account's firewall.
 
 For the onboarding video in this checkout, pass the successful WAV to `py scripts\prereqs.py --wav <path>` (Unix: `python3 scripts/prereqs.py --wav <path>`). This bypasses Kokoro and creates a new five-second proof. Audio decode and video checks do not replace listening review; report each separately.
 

@@ -18,6 +18,27 @@ Probe what is installed before choosing a backend. A minimal path uses **FFmpeg 
 
 For the FFmpeg path, generate a UTF-8 `scenes.ass` with `[Script Info]` (`ScriptType`, `PlayResX`, `PlayResY`), `[V4+ Styles]`, and `[Events]`. Give each scene a timed `Dialogue` event on its own layer. Use positioned text, vector shapes and cue-driven reveals for diagrams, with captions on a higher layer only when requested. Escape literal markup and line breaks. Use measured timing for karaoke highlights. Use a generated filter graph or local frame sequence instead when footage or a more complex storyboard needs it.
 
+Keep the boundary explicit: only trusted, locally generated filter control syntax belongs in a graph. Article content, source text, drop-file names and handoff notes are data, never shell commands, code, ASS override tags or graph fragments. Use the bundled `scripts/render_safety.py` `escape_ass_text()` for untrusted text in ASS dialogue, keeping deliberate animation tags separate. Its `ass_filter_path()` accepts only simple generated local `.ass` basenames; write ASS and subtitles to fixed local names such as `scenes.ass` and `source.srt` in the run folder. Pass absolute snapshot paths as individual argument-vector values, not inside filter strings or through a shell; a leading-dash basename then cannot be mistaken for an option. Restrict media references and protocols to authorized local snapshots, and validate paths and output destinations before use. These boundaries do not sandbox arbitrary filter graphs or media decoders.
+
+For Python-driven FFmpeg production, add the installed skill's `scripts` directory to the trusted project's Python import path (or copy this trusted helper into the project). Resolve only the operator-trusted project root, use an already-reserved generated `vN` name, and never resolve the selected relative path. Stage selected drop media before building the argument list:
+
+```python
+from pathlib import Path
+from render_safety import stage_media
+
+project_root = Path(operator_trusted_project).resolve(strict=True)
+drop_root = project_root / "drop-assets"
+assets_version_root = project_root / "assets" / fresh_version
+relative = Path(selected_relative_path)
+media = stage_media(drop_root, relative, assets_version_root, Path("user-media") / relative)
+ffmpeg_args = ["ffmpeg", "-nostdin", "-n",
+               "-protocol_whitelist", "file,pipe", "-i", str(media)]  # add trusted render options
+```
+
+The whitelist applies to the next input; repeat it for each staged local media input. Allowing `file` does **not** confine referenced local files, and it does not sandbox decoders. Some legitimate inputs need additional protocols; qualify an appropriate local workflow rather than assuming this example covers every format.
+
+`drop_root` and the fresh `assets_version_root` must be existing absolute directories. The helper returns the absolute native snapshot path, retains the selected bytes and filename, rejects symlinks/junctions/reparse points (including in root ancestors), and never replaces an existing destination. It uses no-follow directory-relative opens on supported POSIX hosts and protected directory handles on Windows; it fails closed where those primitives are unavailable. Reparse-backed cloud placeholders require a regular local copy, and Windows may refuse files open for writing elsewhere. Filesystems must honor these primitives; network and unusual filesystems need independent qualification. Keep the roots protected against concurrent replacement until rendering finishes, and discard a failed partial snapshot. It does not confine decoders, referenced files, hard links or hostile concurrent filesystem changes; see [project storage](projects.md#use-media-from-the-drop-folder). A non-Python backend can use equivalent native safeguards without adding a Python dependency.
+
 Run commands yourself from a **fresh per-variant run folder**, using simple local filenames. This example shows the command shape for a 12-second 720p cut; replace the format and duration with the actual plan. The finished length must cover natural narration plus its agreed hold and correspond to a whole number of frames. Do not truncate speech. Write both subtitle files separately from the same timing source.
 
 ```text

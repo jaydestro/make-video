@@ -28,9 +28,11 @@ RATE = 16000
 DELAY = 500
 KOKORO = LOCAL / "kokoro"
 SYNTH = """\
-import sys, wave
-from kokoro_onnx import Kokoro
-engine = Kokoro(sys.argv[1], sys.argv[2])
+import importlib.util, sys, wave
+spec = importlib.util.spec_from_file_location("make_video_kokoro_assets", sys.argv[4])
+assets = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(assets)
+engine = assets.load_kokoro(sys.argv[1], sys.argv[2])
 audio, rate = engine.create("Hello, world!", voice="af_heart", lang="en-us", speed=1.0)
 with wave.open(sys.argv[3], "wb") as w:
     w.setparams((1, 2, rate, 0, "NONE", ""))
@@ -198,7 +200,9 @@ def execute(options):
         synth = work / "synthesize.py"
         synth.write_text(SYNTH, encoding="utf-8")
         try:
-            run([options.kokoro_python.resolve(), synth, model.resolve(), voices.resolve(), source], work)
+            helper = ROOT / ".github" / "skills" / "make-video" / "scripts" / "kokoro_assets.py"
+            run([options.kokoro_python.resolve(), synth, model.resolve(), voices.resolve(), source,
+                 helper.resolve()], work)
         except ValueError as e:
             raise ValueError(f"{e}\n{hint}") from e
         voice = "Kokoro ONNX v1.0 / af_heart / en-us / speed 1.0"
