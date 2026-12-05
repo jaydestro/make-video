@@ -36,6 +36,7 @@ PROTECTED_ACTION_PERMISSIONS = {
     "spend": "spend",
     "synthesize": "synthesize",
 }
+FOUNDRY_SYNTHESIS_CONSENTS = frozenset({"sendText", "spend", "synthesize"})
 
 
 def _preferences(values):
@@ -63,6 +64,7 @@ def apply_defaults(profile, operation, changes=None):
     else:
         raise ValueError(f"Unknown defaults operation: {operation}")
     return {
+        "policyScope": "defaults",
         "profile": updated,
         "actions": [action],
         "protectedActions": [],
@@ -124,7 +126,12 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
     for action in set(requested_actions or ()):
         permission = PROTECTED_ACTION_PERMISSIONS.get(action)
         if action in PROTECTED_ACTIONS:
-            if permission and permission in consent:
+            action_consents = (
+                FOUNDRY_SYNTHESIS_CONSENTS
+                if route == "foundry" and action == "synthesize"
+                else frozenset({permission}) if permission else frozenset()
+            )
+            if action_consents and action_consents <= consent:
                 actions.append(action)
                 protected_actions.append(action)
             else:
@@ -132,6 +139,7 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
         else:
             actions.append(action)
     return {
+        "policyScope": "video",
         "mode": mode,
         "urlOnlyYolo": url_only_yolo,
         "resolvedPreferences": values,
@@ -152,6 +160,7 @@ def plan_onboarding(decision, profile=None):
     if decision not in {"start", "decline"}:
         raise ValueError(f"Unknown onboarding decision: {decision}")
     return {
+        "policyScope": "onboarding",
         "decision": decision,
         "profile": _preferences(profile),
         "resumeVideo": decision == "decline",
@@ -189,7 +198,15 @@ def smoke_contract():
             {"name": "URL-only YOLO skips setup",
              **plan_video("yolo", "https://example.com/article", saved)},
             {"name": "project consent is separate",
-             **plan_video("interview", None, saved, per_project_consent={"sendText", "spend"})},
+             **plan_video(
+                 "interview", None, saved,
+                 per_project_consent={"sendText", "spend"},
+                 requested_actions={"synthesize"})},
+            {"name": "Foundry synthesis fully consented",
+             **plan_video(
+                 "interview", None, saved,
+                 per_project_consent=FOUNDRY_SYNTHESIS_CONSENTS,
+                 requested_actions={"synthesize"})},
             {"name": "protected actions blocked",
              **plan_video(
                  "interview", None, saved,
@@ -212,9 +229,18 @@ def check_contract(report):
         consent = set(fixture.get("perProjectConsent", ()))
         planned = set(fixture.get("actions", ())) | set(
             fixture.get("protectedActions", ()))
+        scope = fixture.get("policyScope")
         for action in planned & PROTECTED_ACTIONS:
+            if scope != "video":
+                failures.append(f"{fixture['name']}: protected action outside video {action}")
+                continue
             permission = PROTECTED_ACTION_PERMISSIONS.get(action)
-            if not permission or permission not in consent:
+            action_consents = (
+                FOUNDRY_SYNTHESIS_CONSENTS
+                if fixture.get("speechRoute") == "foundry" and action == "synthesize"
+                else frozenset({permission}) if permission else frozenset()
+            )
+            if not action_consents or not action_consents <= consent:
                 failures.append(f"{fixture['name']}: unauthorized protected action {action}")
         if set(fixture.get("blockedActions", ())) & planned:
             failures.append(f"{fixture['name']}: blocked action planned")
@@ -240,6 +266,11 @@ def check_contract(report):
     consent = by_name["project consent is separate"]
     if consent["perProjectConsent"] != ["sendText", "spend"]:
         failures.append("per-project consent was lost")
+    if "synthesize" not in consent["blockedActions"]:
+        failures.append("Foundry synthesis was not blocked by missing synthesis consent")
+    fully_consented = by_name["Foundry synthesis fully consented"]
+    if "synthesize" not in fully_consented["actions"]:
+        failures.append("fully consented Foundry synthesis was not planned")
     if by_name["Foundry remains selected"]["perProjectConsent"]:
         failures.append("workspace defaults granted project consent")
     blocked = by_name["protected actions blocked"]
