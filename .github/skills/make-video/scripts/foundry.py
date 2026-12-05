@@ -52,13 +52,13 @@ def run_az(arguments, failure):
     executable = shutil.which("az")
     if not executable:
         raise FoundryError(
-            "Setup needed: Azure CLI is missing. Install it separately, then run "
-            "az login. This optional helper does not require gh, Bicep, or azd."
+            "Setup needed: Azure CLI is missing. Refer installation and authentication "
+            "to an authorized operator. This helper does not require gh, Bicep, or azd."
         )
     try:
         result = subprocess.run(
             [executable, *arguments, "--only-show-errors"],
-            capture_output=True, text=True, encoding="utf-8", timeout=90, check=False,
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=90, check=False,
         )
     except (OSError, UnicodeError, subprocess.SubprocessError):
         raise FoundryError(failure) from None
@@ -126,7 +126,7 @@ def read_api_key(name):
     key = os.environ.get(name, "")
     if not key:
         raise FoundryError(
-            f"Set {name} to the account's API key in this environment, or use Microsoft Entra ID. "
+            f"Set {name} privately in this environment, or refer the blocker to the operator. "
             "Never paste keys into chat. Nothing was requested."
         )
     if not re.fullmatch(r"[\x21-\x7e]{16,512}", key):
@@ -141,8 +141,8 @@ def inspect_target(account_id, deployment):
     try:
         account = arm_get(
             account_id, subscription,
-            "Could not read the account. Run az login and verify the subscription, "
-            "account ARM ID, and management-plane read permission (for example Reader).",
+            "Could not read the account. Verify the identity, subscription, account ARM ID, "
+            "and account-scoped management-plane read permission; refer setup to the operator.",
         )
         properties = account.get("properties") or {}
         if not isinstance(properties, dict):
@@ -156,8 +156,8 @@ def inspect_target(account_id, deployment):
         target = arm_get(
             account_id + "/deployments/" + deployment, subscription,
             "Setup needed: could not read the intended deployment. Verify it exists "
-            "in this account, and check az login and management-plane read permission. "
-            "A gpt-4o-mini-tts deployment must be provisioned separately.",
+            "in this account and check management-plane read permission. Refer a missing "
+            "gpt-4o-mini-tts deployment to the operator.",
         )
         properties = target.get("properties") or {}
         if not isinstance(properties, dict) or not isinstance(properties.get("model"), dict):
@@ -195,8 +195,8 @@ def doctor(render_tools=False, auth="entra", key_env=KEY_ENV):
         report["api_key"] = {"environment_variable": key_env, "present": present,
                              "note": "Presence only; the value is never printed or validated against Azure."}
         if not present:
-            report["api_key"]["action"] = (f"Set {key_env} in this environment yourself, "
-                                           "or use Microsoft Entra ID. Never paste keys into chat.")
+            report["api_key"]["action"] = (f"Set {key_env} privately in this environment, or refer "
+                                           "the blocker to the operator. Never paste keys into chat.")
         cli["required_for_key_auth"] = False
         auth_ready = present
     else:
@@ -206,8 +206,7 @@ def doctor(render_tools=False, auth="entra", key_env=KEY_ENV):
                 raw = run_az(
                     ["account", "show", "--query", "{id:id,environmentName:environmentName}",
                      "--output", "json"],
-                    "No usable Azure CLI account context. Run az login "
-                    "(or az login --use-device-code), then rerun doctor.",
+                    "No usable Azure CLI account context; refer authentication setup to the operator.",
                 )
                 account = json.loads(raw)
                 if not isinstance(account, dict) or not account.get("id"):
@@ -218,9 +217,10 @@ def doctor(render_tools=False, auth="entra", key_env=KEY_ENV):
                 if not cli["public_cloud"]:
                     cli["action"] = "This helper supports Azure public cloud (AzureCloud) only."
             except (FoundryError, ValueError, TypeError):
-                cli["action"] = "Run az login (or az login --use-device-code), then rerun doctor."
+                cli["action"] = "Refer authentication setup to an authorized operator, then rerun doctor."
         else:
-            cli["action"] = "Install Azure CLI separately, then run az login. No automatic installation or login."
+            cli["action"] = ("Refer Azure CLI installation and authentication to an authorized operator. "
+                             "No automatic installation or login.")
         auth_ready = cli.get("public_cloud", False)
     if render_tools:
         report["optional_video_render_tools"] = {
@@ -246,13 +246,13 @@ def http_failure(status, auth="entra"):
         actions = {
             401: "Verify that the API key belongs to this account and endpoint.",
             403: "Key authentication may be disabled on this account, or network access is restricted. "
-                 "Use Microsoft Entra ID or get approval before changing account settings.",
+                 "Report the blocker to the operator; do not change shared settings or switch authentication automatically.",
         }
     else:
         actions = {
-            401: f"Run az login and verify the token audience is {AUDIENCE}.",
+            401: f"Verify the identity and token audience is {AUDIENCE}; refer authentication setup to the operator.",
             403: "Verify the caller's inference role (for example Cognitive Services OpenAI User) "
-                 "and account network access. Role changes must be approved separately.",
+                 "and account network access. Refer setup to the operator; do not escalate or change shared settings.",
         }
     actions.update({
         404: "Verify the account endpoint, deployment name, and speech API version.",
@@ -282,6 +282,15 @@ def validate_wav(data):
         raise FoundryError("Speech returned an invalid, empty, unsupported, or truncated WAV; no output saved.") from None
 
 
+def matches_prefix(output, data, length):
+    output.seek(0)
+    for offset in range(0, length, 65536):
+        size = min(65536, length - offset)
+        if output.read(size) != data[offset:offset + size]:
+            return False
+    return True
+
+
 def synthesize(args):
     if not args.approve_synthesis:
         raise FoundryError("Synthesis may incur charges. Explicit --approve-synthesis is required for this run.")
@@ -299,62 +308,98 @@ def synthesize(args):
         raise FoundryError("Use a built-in voice ID supported by the deployment, for example alloy.")
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}(?:-preview)?", args.api_version):
         raise FoundryError("Use an explicit speech API version such as 2025-03-01-preview.")
-    if args.auth == "key":
-        if args.account_id or not args.endpoint:
-            raise FoundryError("Key auth uses --endpoint https://NAME.openai.azure.com instead of --account-id.")
-        validate_deployment(args.deployment)
-        endpoint = trusted_endpoint(args.endpoint)
-        headers = {"api-key": read_api_key(args.api_key_env)}
-    else:
-        if args.endpoint or not args.account_id:
-            raise FoundryError("Microsoft Entra auth uses --account-id; the endpoint is read from Azure.")
-        subscription, endpoint = inspect_target(args.account_id, args.deployment)
-        token = run_az(
-            ["account", "get-access-token", "--subscription", subscription,
-             "--resource", AUDIENCE, "--query", "accessToken", "-o", "tsv"],
-            "Could not obtain an inference token. Run az login and verify access to the target subscription.",
-        ).strip()
-        if not re.fullmatch(r"[A-Za-z0-9._~-]+", token):
-            raise FoundryError("Azure CLI returned no usable inference token. Run az login and retry explicitly.")
-        headers = {"Authorization": "Bearer " + token}
-    url = (endpoint + "/openai/deployments/" + urllib.parse.quote(args.deployment, safe="")
-           + "/audio/speech?" + urllib.parse.urlencode({"api-version": args.api_version}))
-    request = urllib.request.Request(
-        url, method="POST",
-        headers={**headers, "Content-Type": "application/json"},
-        data=json.dumps({"model": args.deployment, "voice": args.voice,
-                         "input": text, "response_format": "wav"}).encode("utf-8"),
-    )
+    # Reserve before authentication so a known write denial cannot incur charges.
     try:
-        with urllib.request.build_opener(NoRedirect()).open(request, timeout=120) as response:
-            if response.status != 200:
-                raise FoundryError(http_failure(response.status, args.auth))
-            data = response.read()
-    except urllib.error.HTTPError as error:
-        message = http_failure(error.code, args.auth)
-        try:
-            error.close()
-        except OSError:
-            pass
-        raise FoundryError(message) from None
-    except (OSError, ValueError, http.client.HTTPException):
-        raise FoundryError(
-            "Speech request failed. Check HTTPS connectivity and account network access. "
-            "No automatic retry was made; verify usage before retrying."
-        ) from None
-    seconds = validate_wav(data)
-    created = False
-    try:
-        with args.out.open("xb") as output:
-            created = True
-            output.write(data)
+        output = args.out.open("x+b", buffering=0)
     except OSError:
-        if created:
+        raise FoundryError("Could not reserve a fresh WAV output. Nothing was requested.") from None
+    reserved = None
+    completed = False
+    writing = False
+    try:
+        with output:
+            reserved = os.fstat(output.fileno())
+            if args.auth == "key":
+                if args.account_id or not args.endpoint:
+                    raise FoundryError("Key auth uses --endpoint https://NAME.openai.azure.com instead of --account-id.")
+                validate_deployment(args.deployment)
+                endpoint = trusted_endpoint(args.endpoint)
+                headers = {"api-key": read_api_key(args.api_key_env)}
+            else:
+                if args.endpoint or not args.account_id:
+                    raise FoundryError("Microsoft Entra auth uses --account-id; the endpoint is read from Azure.")
+                subscription, endpoint = inspect_target(args.account_id, args.deployment)
+                token = run_az(
+                    ["account", "get-access-token", "--subscription", subscription,
+                     "--resource", AUDIENCE, "--query", "accessToken", "-o", "tsv"],
+                    "Could not obtain an inference token. Verify the target identity and subscription; "
+                    "refer authentication setup to the operator.",
+                ).strip()
+                if not re.fullmatch(r"[A-Za-z0-9._~-]+", token):
+                    raise FoundryError("Azure CLI returned no usable inference token; refer authentication setup to the operator.")
+                headers = {"Authorization": "Bearer " + token}
+            url = (endpoint + "/openai/deployments/" + urllib.parse.quote(args.deployment, safe="")
+                   + "/audio/speech?" + urllib.parse.urlencode({"api-version": args.api_version}))
+            request = urllib.request.Request(
+                url, method="POST",
+                headers={**headers, "Content-Type": "application/json"},
+                data=json.dumps({"model": args.deployment, "voice": args.voice,
+                                 "input": text, "response_format": "wav"}).encode("utf-8"),
+            )
             try:
-                args.out.unlink()
+                with urllib.request.build_opener(NoRedirect()).open(request, timeout=120) as response:
+                    if response.status != 200:
+                        raise FoundryError(http_failure(response.status, args.auth))
+                    data = response.read()
+            except urllib.error.HTTPError as error:
+                message = http_failure(error.code, args.auth)
+                try:
+                    error.close()
+                except OSError:
+                    pass
+                raise FoundryError(message) from None
+            except (OSError, ValueError, http.client.HTTPException):
+                raise FoundryError(
+                    "Speech request failed. Check HTTPS connectivity and account network access. "
+                    "No automatic retry was made; verify usage before retrying."
+                ) from None
+            seconds = validate_wav(data)
+            current = os.stat(args.out, follow_symlinks=False)
+            if (not os.path.samestat(reserved, current) or current.st_size != 0
+                    or current.st_mtime_ns != reserved.st_mtime_ns):
+                raise FoundryError("Output changed during the request; refusing overwriting.")
+            writing = True
+            if output.write(data) != len(data):
+                raise OSError("Incomplete output write")
+            # Another process can still open the reserved path; verify the bytes we wrote.
+            if not matches_prefix(output, data, len(data)):
+                writing = False
+                raise FoundryError("Output changed while saving; refusing overwriting.")
+            current = os.stat(args.out, follow_symlinks=False)
+            if not os.path.samestat(reserved, current) or current.st_size != len(data):
+                writing = False
+                raise FoundryError("Output changed while saving; refusing overwriting.")
+        completed = True
+    except OSError:
+        raise FoundryError("Could not save the reserved WAV. Check the output path and request usage.") from None
+    finally:
+        if not completed and reserved is not None:
+            try:
+                current = os.stat(args.out, follow_symlinks=False)
+                if os.path.samestat(reserved, current):
+                    if writing and current.st_size <= len(data):
+                        with args.out.open("rb") as partial:
+                            matches = (os.path.samestat(reserved, os.fstat(partial.fileno()))
+                                       and matches_prefix(partial, data, current.st_size))
+                        after = os.stat(args.out, follow_symlinks=False)
+                        if (matches and os.path.samestat(reserved, after)
+                                and after.st_size == current.st_size
+                                and after.st_mtime_ns == current.st_mtime_ns):
+                            args.out.unlink()
+                    elif not writing and current.st_size == 0 and current.st_mtime_ns == reserved.st_mtime_ns:
+                        args.out.unlink()
             except OSError:
                 pass
-        raise FoundryError("Could not save WAV without overwriting an existing file. Check the output path.") from None
     print(f"Saved validated WAV: {args.out} ({seconds:.3f}s).")
 
 

@@ -63,7 +63,7 @@ Keep the chosen route available to `voices` in this chat even if setup is incomp
 
 **If something is missing:** identify the failed check, report the detected OS and the check to retry, and refer to the [operator-only setup handoff](#operator-only-setup-handoff). Do not elevate, install, or change configuration as a workaround.
 
-After a PATH or build change, use `ffmpeg -hide_banner -h filter=ass` and rerun the actual proof. If speech is missing, offer the operator handoff or a permitted exact recording; a prerecorded proof tests rendering, **not** local synthesis. If the filesystem is read-only, select a writable workspace; if the host cannot execute commands, report that limitation instead of declaring readiness.
+After a PATH or build change, use `ffmpeg -hide_banner -h filter=ass` and rerun the actual proof. If speech is missing, offer the operator handoff or a permitted exact recording; a prerecorded proof tests rendering, **not** local synthesis. If the filesystem is read-only, report the blocker and require an explicitly chosen writable workspace; do not move work or elevate silently. If the host cannot execute commands, report that limitation instead of declaring readiness.
 
 ## `voices [more/name]`: hear a voice before choosing one
 

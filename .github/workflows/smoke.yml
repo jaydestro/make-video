@@ -3,6 +3,7 @@ on:
   push:
     paths: &skill_paths
       - '.github/skills/make-video/**'
+      - '.github/scripts/install-windows-ffmpeg.ps1'
       - '.github/workflows/smoke.yml'
       - 'examples/voices/**'
       - 'examples/moonshift/moonshift_audio.py'
@@ -58,9 +59,16 @@ jobs:
         run: |
           brew list ffmpeg-full >/dev/null 2>&1 || brew install ffmpeg-full
           echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
+      - name: Test Windows encoder installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .\tests\test_windows_ffmpeg_ci.ps1
       - name: Install Windows encoder
         if: runner.os == 'Windows'
-        run: choco install ffmpeg --yes --no-progress
+        shell: pwsh
+        env:
+          FFMPEG_FALLBACK_SHA256: 835b9a733445ba7a56a37a26cf7bde84e2f3ce7da2a8ec984276bb2abb1b922c
+        run: .\.github\scripts\install-windows-ffmpeg.ps1
       - run: node tests/fixtures/printing/render.mjs en
       - name: Render Arabic captions and check editable handoffs
         run: node --test tests/handoff.test.mjs
