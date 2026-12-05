@@ -24,20 +24,25 @@ For Python-driven FFmpeg production, add the installed skill's `scripts` directo
 
 ```python
 from pathlib import Path
-from render_safety import stage_media
+from render_safety import normalize_media, stage_media
 
 project_root = Path(operator_trusted_project).resolve(strict=True)
 drop_root = project_root / "drop-assets"
 assets_version_root = project_root / "assets" / fresh_version
 relative = Path(selected_relative_path)
-media = stage_media(drop_root, relative, assets_version_root, Path("user-media") / relative)
-ffmpeg_args = ["ffmpeg", "-nostdin", "-n",
-               "-protocol_whitelist", "file,pipe", "-i", str(media)]  # add trusted render options
+snapshot = stage_media(drop_root, relative, assets_version_root, Path("user-media") / relative)
+media = normalize_media(
+    assets_version_root,
+    snapshot.relative_to(assets_version_root),
+    assets_version_root,
+    Path("render-media") / (relative.name + ".normalized"),
+)
+ffmpeg_args = ["ffmpeg", "-nostdin", "-n", "-i", str(media)]  # add trusted render options
 ```
 
-The whitelist applies to the next input; repeat it for each staged local media input. Allowing `file` does **not** confine referenced local files, and it does not sandbox decoders. Some legitimate inputs need additional protocols; qualify an appropriate local workflow rather than assuming this example covers every format.
+`normalize_media()` is the required production boundary for untrusted dropped media on the FFmpeg path. It opens the snapshot only as stdin, allows ffprobe and FFmpeg **only** the `pipe` protocol, strips source metadata and chapters, and exclusively writes a self-contained `.mkv`, `.wav`, or `.png`. The source path is not present in the media-tool command line. Embedded manifests, data references, local files, and network URLs cannot be opened through the selected input. Verify every normalization result with the pipe-only output probe done by the helper before using it. Never render the archived original directly: a copy with a `file` protocol allowance can still follow embedded local references. If normalization fails or is unsupported for a required format, report that input as unavailable and continue with other authorized sources rather than expanding the protocol whitelist.
 
-`drop_root` and the fresh `assets_version_root` must be existing absolute directories. The helper returns the absolute native snapshot path, retains the selected bytes and filename, rejects symlinks/junctions/reparse points (including in root ancestors), and never replaces an existing destination. It uses no-follow directory-relative opens on supported POSIX hosts and protected directory handles on Windows; it fails closed where those primitives are unavailable. Reparse-backed cloud placeholders require a regular local copy, and Windows may refuse files open for writing elsewhere. Filesystems must honor these primitives; network and unusual filesystems need independent qualification. Keep the roots protected against concurrent replacement until rendering finishes, and discard a failed partial snapshot. It does not confine decoders, referenced files, hard links or hostile concurrent filesystem changes; see [project storage](projects.md#use-media-from-the-drop-folder). A non-Python backend can use equivalent native safeguards without adding a Python dependency.
+`drop_root` and the fresh `assets_version_root` must be existing absolute directories. The helpers retain the original snapshot bytes under `user-media`, reject symlinks/junctions/reparse points (including in root ancestors), and never replace an existing destination. They use no-follow directory-relative opens on supported POSIX hosts and protected directory handles on Windows; they fail closed where those primitives are unavailable. Reparse-backed cloud placeholders require a regular local copy, and Windows may refuse files open for writing elsewhere. Filesystems must honor these primitives; network and unusual filesystems need independent qualification. Keep the roots protected against concurrent replacement until rendering finishes, and discard a failed partial snapshot or normalization. This confines embedded media references at the input boundary, but not hostile concurrent filesystem changes, hard links, decoder memory safety, or post-normalization replacement of the normalized file; see [project storage](projects.md#use-media-from-the-drop-folder). A non-Python backend must apply an equivalent pipe-only, exclusive-output decode/remux boundary without adding a Python dependency.
 
 Run commands yourself from a **fresh per-variant run folder**, using simple local filenames. This example shows the command shape for a 12-second 720p cut; replace the format and duration with the actual plan. The finished length must cover natural narration plus its agreed hold and correspond to a whole number of frames. Do not truncate speech. Write both subtitle files separately from the same timing source.
 

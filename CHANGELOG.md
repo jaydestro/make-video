@@ -12,6 +12,10 @@ Version numbers below refer to published Claude Code plugin releases unless mark
 - Removed raw account endpoints and key-variable names from diagnostic JSON; reports use endpoint-validation/public-cloud status and default/custom key selection instead. Custom-key failures use generic guidance.
 - Documented read-only preflight proxy dependencies and TLS differences. Entra remains the default; API-key authentication remains opt-in.
 
+## Unreleased
+
+- Confined dropped-media decoding to stdin with only the `pipe` protocol: FFmpeg/ffprobe never receive the source path, and production uses a self-contained normalized image, WAV, or Matroska file instead of the archived original.
+
 ## 1.2.7
 
 - Made the standalone Kokoro dependency lock inspectable and retained its lock-export command. The setup now requires hash-verified wheels and documents the asset review process.
