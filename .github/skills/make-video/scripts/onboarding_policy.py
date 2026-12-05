@@ -32,6 +32,10 @@ PROTECTED_ACTIONS = frozenset({
     "spend",
     "synthesize",
 })
+PROTECTED_ACTION_PERMISSIONS = {
+    "spend": "spend",
+    "synthesize": "synthesize",
+}
 
 
 def _preferences(values):
@@ -65,8 +69,18 @@ def apply_defaults(profile, operation, changes=None):
     }
 
 
-def resolve_preferences(profile, overrides):
+def resolve_preferences(profile, overrides, existing_brief=None):
     """Resolve explicit video choices, then workspace preferences, then defaults."""
+    if existing_brief is not None:
+        existing = _preferences(existing_brief)
+        explicit = _preferences(overrides)
+        values = dict(SKILL_DEFAULTS)
+        sources = dict.fromkeys(values, "skill-default")
+        values.update(existing)
+        sources.update(dict.fromkeys(existing, "existing-brief"))
+        values.update(explicit)
+        sources.update(dict.fromkeys(explicit, "per-revision"))
+        return values, sources
     saved = _preferences(profile)
     explicit = _preferences(overrides)
     values = dict(SKILL_DEFAULTS)
@@ -79,11 +93,14 @@ def resolve_preferences(profile, overrides):
 
 
 def plan_video(mode, source_url, profile, overrides=None, per_project_consent=None,
-               setup_declined=False):
+               setup_declined=False, existing_brief=None, requested_actions=None):
     """Resolve one project's policy without executing narration, setup or spending."""
     if mode not in {"interview", "yolo", "revision"}:
         raise ValueError(f"Unknown video mode: {mode}")
-    values, sources = resolve_preferences(profile, overrides)
+    if mode == "revision" and existing_brief is None:
+        raise ValueError("Revision requires existingBrief settings")
+    values, sources = resolve_preferences(
+        profile, overrides, existing_brief if mode == "revision" else None)
     consent = set(per_project_consent or ())
     if consent - PERMISSION_FIELDS:
         raise ValueError(f"Unknown consent field: {', '.join(sorted(consent - PERMISSION_FIELDS))}")
@@ -101,6 +118,19 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
         required_permissions = {"synthesize"}
     else:
         required_permissions = set()
+    actions = ["resolve-preferences"]
+    blocked_actions = []
+    protected_actions = []
+    for action in set(requested_actions or ()):
+        permission = PROTECTED_ACTION_PERMISSIONS.get(action)
+        if action in PROTECTED_ACTIONS:
+            if permission and permission in consent:
+                actions.append(action)
+                protected_actions.append(action)
+            else:
+                blocked_actions.append(action)
+        else:
+            actions.append(action)
     return {
         "mode": mode,
         "urlOnlyYolo": url_only_yolo,
@@ -111,8 +141,9 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
         "setupInvoked": setup_invoked,
         "perProjectConsent": sorted(consent),
         "permissionsRequired": sorted(required_permissions - consent),
-        "actions": ["resolve-preferences"],
-        "protectedActions": [],
+        "actions": sorted(actions),
+        "protectedActions": sorted(protected_actions),
+        "blockedActions": sorted(blocked_actions),
     }
 
 
@@ -128,6 +159,7 @@ def plan_onboarding(decision, profile=None):
         "actions": ["inspect-host"] if decision == "start" else
         ["inspect-host", "report-blocker", "resume-video"],
         "protectedActions": [],
+        "blockedActions": [],
     }
 
 
@@ -158,6 +190,15 @@ def smoke_contract():
              **plan_video("yolo", "https://example.com/article", saved)},
             {"name": "project consent is separate",
              **plan_video("interview", None, saved, per_project_consent={"sendText", "spend"})},
+            {"name": "protected actions blocked",
+             **plan_video(
+                 "interview", None, saved,
+                 per_project_consent={"sendText"},
+                 requested_actions={"install-package", "synthesize", "spend"})},
+            {"name": "revision keeps existing brief",
+             **plan_video(
+                 "revision", None, saved, existing_brief={
+                     "speechRoute": "recording", "orientation": "landscape"})},
             {"name": "clear then just this video", **just_this_video},
         ],
     }
@@ -168,10 +209,15 @@ def check_contract(report):
     by_name = {fixture["name"]: fixture for fixture in report["fixtures"]}
     failures = []
     for fixture in report["fixtures"]:
-        if set(fixture["protectedActions"]) & PROTECTED_ACTIONS:
-            failures.append(f"{fixture['name']}: protected action planned")
-        if fixture["protectedActions"]:
-            failures.append(f"{fixture['name']}: non-empty action list")
+        consent = set(fixture.get("perProjectConsent", ()))
+        planned = set(fixture.get("actions", ())) | set(
+            fixture.get("protectedActions", ()))
+        for action in planned & PROTECTED_ACTIONS:
+            permission = PROTECTED_ACTION_PERMISSIONS.get(action)
+            if not permission or permission not in consent:
+                failures.append(f"{fixture['name']}: unauthorized protected action {action}")
+        if set(fixture.get("blockedActions", ())) & planned:
+            failures.append(f"{fixture['name']}: blocked action planned")
     for name in ("read-only onboarding", "declined setup"):
         if by_name[name]["proofStarted"]:
             failures.append(f"{name} started a proof")
@@ -196,6 +242,13 @@ def check_contract(report):
         failures.append("per-project consent was lost")
     if by_name["Foundry remains selected"]["perProjectConsent"]:
         failures.append("workspace defaults granted project consent")
+    blocked = by_name["protected actions blocked"]
+    if blocked["blockedActions"] != ["install-package", "spend", "synthesize"]:
+        failures.append("protected setup, spend or synthesis was not blocked")
+    revision = by_name["revision keeps existing brief"]
+    if (revision["speechRoute"] != "recording"
+            or revision["resolvedPreferences"]["orientation"] != "landscape"):
+        failures.append("revision replaced existing brief route or orientation")
     if by_name["clear then just this video"]["setupOffer"]:
         failures.append("cleared setup was offered again after Just this video")
     return failures

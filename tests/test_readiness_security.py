@@ -227,6 +227,47 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
                 self.assertFalse(set(fixture["protectedActions"]) &
                                  onboarding_policy.PROTECTED_ACTIONS)
 
+    def test_revision_requires_and_preserves_existing_brief(self):
+        with self.assertRaisesRegex(ValueError, "requires existingBrief"):
+            onboarding_policy.plan_video(
+                "revision", None, {"speechRoute": "foundry", "orientation": "portrait"})
+        plan = onboarding_policy.plan_video(
+            "revision",
+            None,
+            {"speechRoute": "foundry", "orientation": "portrait"},
+            existing_brief={"speechRoute": "recording", "orientation": "landscape"},
+        )
+        self.assertEqual(plan["speechRoute"], "recording")
+        self.assertEqual(plan["resolvedPreferences"]["orientation"], "landscape")
+        self.assertEqual(plan["preferenceSources"]["speechRoute"], "existing-brief")
+        self.assertEqual(plan["preferenceSources"]["orientation"], "existing-brief")
+
+    def test_checker_inspects_actual_actions_for_unauthorized_protected_work(self):
+        report = onboarding_policy.smoke_contract()
+        target = report["fixtures"][0]
+        target["actions"].extend(["install-package", "synthesize", "spend"])
+        failures = onboarding_policy.check_contract(report)
+        self.assertTrue(any("unauthorized protected action install-package" in item
+                            for item in failures))
+        self.assertTrue(any("unauthorized protected action synthesize" in item
+                            for item in failures))
+        self.assertTrue(any("unauthorized protected action spend" in item
+                            for item in failures))
+
+    def test_protected_requests_are_blocked_without_matching_consent(self):
+        plan = onboarding_policy.plan_video(
+            "interview",
+            None,
+            {"speechRoute": "foundry"},
+            per_project_consent={"sendText"},
+            requested_actions={"install-package", "spend", "synthesize"},
+        )
+        self.assertEqual(plan["blockedActions"], ["install-package", "spend", "synthesize"])
+        self.assertEqual(plan["actions"], ["resolve-preferences"])
+        self.assertEqual(plan["protectedActions"], [])
+        self.assertIn("spend", plan["permissionsRequired"])
+        self.assertIn("synthesize", plan["permissionsRequired"])
+
     def test_defaults_precedence_and_override_isolation_are_observable(self):
         saved = {"speechRoute": "foundry", "orientation": "portrait"}
         saved_result = onboarding_policy.apply_defaults({}, "save", saved)
@@ -276,6 +317,19 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         self.assertTrue(plan["urlOnlyYolo"])
         self.assertFalse(plan["setupInvoked"])
         self.assertIsNone(plan["setupOffer"])
+
+    def test_transfer_and_spend_consent_does_not_grant_synthesis(self):
+        plan = onboarding_policy.plan_video(
+            "interview",
+            None,
+            {"speechRoute": "foundry"},
+            per_project_consent={"sendText", "spend"},
+            requested_actions={"spend", "synthesize"},
+        )
+        self.assertIn("spend", plan["actions"])
+        self.assertNotIn("synthesize", plan["actions"])
+        self.assertIn("synthesize", plan["blockedActions"])
+        self.assertEqual(plan["permissionsRequired"], ["synthesize"])
 
     def test_guarded_checker_never_reaches_network_or_process_apis(self):
         with tempfile.TemporaryDirectory(dir=ROOT) as folder:
