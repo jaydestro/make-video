@@ -88,6 +88,10 @@ Report **setup needed** separately for a missing tool, missing login, missing de
 
 **If local was chosen and setup is feasible but incomplete:** List the missing tools, runtime, model or voice bank on this host, download sources, expected size and destination. Offer the operator handoff; do not install or download them automatically. If setup is declined, leave the host unchanged and report the missing pieces. After the operator finishes, recheck availability and run the local proof. Kokoro voices share a bank: downloading six preview WAVs does not install six voices. Skip this handoff for Foundry.
 
+### Set up Azure Speech on this computer
+
+When onboarding selects Azure Speech for narration from this session, walk the user through the [Speech setup checkpoint](voice.md#operator-only-azure-speech-setup-handoff) now, even if there is no pending video. Confirm the approved Entra identity and exact Speech resource before offering resource-specific voices or a proof. If sign-in or resource setup is needed, guide the user or administrator through the next operator action, then recheck and resume this checkpoint. Do not write a new completion marker while this setup is blocked. Keep any pending brief and exact model/voice choice; do not switch to keys, OpenAI, Kokoro, or silence. Local Kokoro and supplied recordings do not need this checkpoint.
+
 ### Check the requested spoken language
 
 After choosing local or Foundry, ask **“Which languages do you need the narrator to speak?”** Default: English. Reuse an answer already given, including the first language in a narration/captions pair such as French/French. Ask about regional variants only if that affects voice choice. A translated-caption request alone never requires a speech-model install.
