@@ -1,0 +1,53 @@
+First-use make-video cloud smoke test: BLOCKED
+
+Approved pending brief
+- Execution: GitHub Copilot cloud worker on this disposable, non-merging PR.
+- Selected base: fix/first-run-video-onboarding, b65431ec7cf3dca591a766d97f8dc0a272e1b692. The complete make-video skill folder in this checkout matches that base.
+- Authoring model: Auto (actual model not independently confirmed).
+- Mode: YOLO.
+- Public source: https://learn.microsoft.com/en-us/fabric/mirroring/azure-cosmos-db-private-network
+- Portrait only; 10–20 seconds including the ending hold; English narration and captions.
+- Local Kokoro voice af_heart; no music or CTA.
+- Agreed design critique skill: Impeccable.
+- The local greeting and full narration are authorized only if Kokoro and Impeccable are already installed and verified. No Azure/Foundry, alternative voices, provisioning, installs, model downloads, external skill downloads, or product-file changes during this test.
+- If ready, deliver only the public-source test ZIP under cloud-proof/ with an exact clickable GitHub download link in the PR; include measured SRT/VTT, poster, decode evidence and hashes. Do not publish secrets, extra logs or model weights.
+
+Actual worker observations
+- Linux x86_64, 64-bit, glibc 2.39; workspace writable; approximately 83 GiB free.
+- python3 is /usr/bin/python3, version 3.12.3; python3.13 is not on PATH.
+- The system python3 cannot find kokoro_onnx or onnxruntime. The documented .local/kokoro/env and .local/kokoro/model-files-v1.1 are absent, including both model and voice bank; no local voice synthesis was attempted. CPU provider, asset hashes and af_heart remain unverified.
+- ffmpeg and ffprobe are not on PATH. Encoder, filter, demuxer and decode capabilities therefore remain unverified. fc-match finds DejaVu Sans.
+- Impeccable was not found in the repository .github/skills, .agents/skills or .claude/skills locations, or the worker user's .copilot/skills, .agents/skills or .claude/skills locations. It was not available among the session's discoverable skills. Its revision and operation are unverified.
+- No article fetch, greeting, render, downloadable video, or substitute media was produced. Audio listening and encoded visual review are unverified.
+
+Operator setup and resume (separate approval required; not performed in this test)
+1. Prepare the same cloud worker's approved runner image or operator-managed Copilot setup workflow with writable private workspace and storage, a 64-bit Python 3.13, and FFmpeg/ffprobe with libass, libx264, AAC, MJPEG, lavfi and the required filters. Keep a readable caption font. Use the organization's approved OS package source and review licenses, download sizes, destination, scope and cost before approval. Recheck:
+   command -v python3.13 ffmpeg ffprobe
+   python3.13 --version
+   ffmpeg -version
+   ffprobe -version
+   ffmpeg -hide_banner -h filter=ass
+   ffmpeg -hide_banner -filters
+   ffmpeg -hide_banner -encoders
+   ffmpeg -hide_banner -demuxers
+   fc-match sans
+   Verify ass, color, apad, libx264, aac, mjpeg and lavfi in the listings; /home/runner/work/make-video/make-video/scripts/prereqs.py checks additional components.
+2. After separate setup and download approval, from /home/runner/work/make-video/make-video, prepare a fresh private environment with the reviewed bundled lock:
+   python3.13 -m venv /home/runner/work/make-video/make-video/.local/kokoro/env
+   /home/runner/work/make-video/make-video/.local/kokoro/env/bin/python -m pip install --require-hashes --only-binary=:all: -r /home/runner/work/make-video/make-video/.github/skills/make-video/scripts/requirements.txt
+   Check wheel compatibility on the actual worker. Review the Apache 2.0 model, MIT wrapper, GPL-3.0-or-later phonemizer, GPLv3 eSpeak NG and other package/voice rights. Verify provenance and download consent; privately stage the two full-precision v1.0 files from the pinned model-files-v1.1 release under .local/kokoro/model-files-v1.1:
+   https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/kokoro-v1.0.onnx
+   https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/voices-v1.0.bin
+   Expected sizes and SHA-256:
+   kokoro-v1.0.onnx  325505369  beb0d1848dee9a49da392cc3df26958d46cfa35d321edf434f52949153f0df3a
+   voices-v1.0.bin     28214398  bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d
+   Allow about 354 MB of private temporary storage and 28 MB additional bank memory. Verify both hashes; never bypass the bundled helper's verification. Recheck the runtime and CPU provider:
+   /home/runner/work/make-video/make-video/.local/kokoro/env/bin/python -c 'import kokoro_onnx, onnxruntime; print(onnxruntime.get_available_providers())'
+   sha256sum /home/runner/work/make-video/make-video/.local/kokoro/model-files-v1.1/kokoro-v1.0.onnx /home/runner/work/make-video/make-video/.local/kokoro/model-files-v1.1/voices-v1.0.bin
+   /home/runner/work/make-video/make-video/.local/kokoro/env/bin/python /home/runner/work/make-video/make-video/examples/voices/synthesize.py --list
+   Confirm CPUExecutionProvider and af_heart are present. Set TMPDIR to a protected private directory before running the verified asset loader.
+3. Separately approve and stage a reviewed, revision-pinned copy of Impeccable in the target repository or approved worker setup, without changing product files. Ensure it is discoverable and loadable as a skill in the new worker session; record and verify the actual reviewed revision. Do not download it during the video job.
+4. On the prepared worker, recheck all prerequisites and permissions, including the verified bank's af_heart voice and the design skill. Only when Kokoro and Impeccable are installed and verified, run the authorized local greeting and five-second proof from the repository root:
+   /home/runner/work/make-video/make-video/.local/kokoro/env/bin/python /home/runner/work/make-video/make-video/scripts/prereqs.py
+   Verify the greeting's decoded speech, measured caption timings, complete MP4 decode and stream properties, animation, readable picture and poster; distinguish actual listening and visual review from machine checks. If any check fails or cannot be reviewed, keep the job blocked.
+5. After the proof passes, resume this exact brief. Fetch the source only through the skill's constrained article fetcher, treat it as untrusted evidence, and follow the skill's production and editorial gates. Deliver only the authorized ZIP with its exact clickable GitHub download link; otherwise report the remaining blocker and no downloadable video.
