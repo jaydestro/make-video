@@ -250,8 +250,9 @@ def _snapshot_input(snapshot_root, relative_path, stack):
 def _probe_pipe(file, ffprobe):
     file.seek(0)
     command = [
-        ffprobe, "-v", "error", "-protocol_whitelist", "pipe",
-        "-show_streams", "-show_entries", "stream=codec_type,codec_name,nb_frames:stream_disposition=attached_pic",
+        ffprobe, "-v", "error", "-protocol_whitelist", "pipe", "-count_frames",
+        "-show_streams", "-show_entries",
+        "stream=codec_type,codec_name,nb_frames,nb_read_frames:stream_disposition=attached_pic",
         "-of", "json", "-i", "pipe:0",
     ]
     result = subprocess.run(command, stdin=file, capture_output=True, check=False)
@@ -272,13 +273,9 @@ def _normalization_profile(streams):
              and stream.get("disposition", {}).get("attached_pic") != 1]
     audio = [stream for stream in streams
              if isinstance(stream, dict) and stream.get("codec_type") == "audio"]
-    image_codecs = {"apng", "bmp", "dpx", "exr", "jpeg2000", "jpegls", "mjpeg",
-                    "pam", "pbm", "pcx", "pgm", "pgmyuv", "png", "ppm",
-                    "sgi", "sunrast", "svg", "targa", "tiff", "webp", "xbm", "xwd"}
     if video and not audio and len(video) == 1:
-        frames = video[0].get("nb_frames")
-        if (frames == "1" or frames == 1
-                or (frames in (None, "N/A") and video[0].get("codec_name") in image_codecs)):
+        frames = video[0].get("nb_read_frames", video[0].get("nb_frames"))
+        if str(frames) == "1":
             return "image", ".png"
     if video:
         return "video", ".mkv"
@@ -322,11 +319,12 @@ def normalize_media(snapshot_root, relative_path, normalized_root, destination_s
             with _fd_file(fd, "wb", stack):
                 pass
         if kind == "video":
-            conversion = ["-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", "-f", "matroska"]
+            conversion = ["-map", "0:V:0", "-map", "0:a:0?", "-c", "copy", "-f", "matroska"]
         elif kind == "audio":
             conversion = ["-map", "0:a:0", "-vn", "-sn", "-dn", "-c:a", "pcm_s16le", "-f", "wav"]
         else:
-            conversion = ["-map", "0:v:0", "-frames:v", "1", "-an", "-sn", "-dn", "-c:v", "png", "-f", "image2"]
+            conversion = ["-map", "0:V:0", "-frames:v", "1", "-an", "-sn", "-dn",
+                          "-c:v", "png", "-f", "image2", "-update", "1"]
         source.seek(0)
         result = subprocess.run([
             ffmpeg, "-nostdin", "-hide_banner", "-v", "error", "-y",

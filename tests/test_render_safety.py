@@ -384,6 +384,55 @@ class MediaStaging(unittest.TestCase):
         self.assertEqual(list((self.snapshot / "normalized").glob("*")), [])
         self.assertEqual(outside.read_bytes(), b"private segment")
 
+    def test_image_output_pattern_is_reserved_and_written_literally(self):
+        source = ROOT / "tests" / "fixtures" / "printing" / "sample" / "thumbnail.jpg"
+        self.file(self.drop, "frame%03d.jpg", source.read_bytes())
+        staged = render_safety.stage_media(
+            self.drop, "frame%03d.jpg", self.snapshot, "original/frame%03d.jpg")
+        normalized = render_safety.normalize_media(
+            self.snapshot, staged.relative_to(self.snapshot), self.snapshot,
+            "normalized/frame%03d")
+        self.assertEqual(normalized.name, "frame%03d.png")
+        self.assertFalse((normalized.parent / "frame000.png").exists())
+
+    def test_unknown_image_frame_count_stays_on_video_path(self):
+        streams = [{"codec_type": "video", "codec_name": "mjpeg", "disposition": {}}]
+        self.assertEqual(render_safety._normalization_profile(streams), ("video", ".mkv"))
+
+    def test_video_mapping_excludes_attached_picture_streams(self):
+        self.file(self.drop, "input.bin", b"content")
+        staged = render_safety.stage_media(self.drop, "input.bin", self.snapshot)
+        stream_result = type("Result", (), {
+            "returncode": 0,
+            "stdout": json.dumps({"streams": [
+                {"codec_type": "video", "codec_name": "mjpeg", "nb_read_frames": "1",
+                 "disposition": {"attached_pic": 1}},
+                {"codec_type": "video", "codec_name": "h264", "nb_read_frames": "30",
+                 "disposition": {"attached_pic": 0}},
+            ]}).encode(),
+            "stderr": b"",
+        })()
+        converted = type("Result", (), {"returncode": 0, "stdout": b"", "stderr": b""})()
+
+        def controlled(command, **kwargs):
+            if command[0] == "controlled-ffprobe":
+                return stream_result
+            Path(command[-1]).write_bytes(b"normalized")
+            return converted
+
+        with patch.object(render_safety.subprocess, "run", side_effect=controlled) as run:
+            render_safety.normalize_media(
+                self.snapshot, staged.relative_to(self.snapshot), self.snapshot,
+                "normalized/input", ffmpeg="controlled-ffmpeg", ffprobe="controlled-ffprobe")
+        conversion = run.call_args_list[1].args[0]
+        self.assertIn("0:V:0", conversion)
+        self.assertNotIn("0:v:0", conversion)
+        with self.assertRaisesRegex(render_safety.MediaNormalizationError, "usable image, video, or audio"):
+            render_safety._normalization_profile([{
+                "codec_type": "video", "codec_name": "mjpeg",
+                "nb_read_frames": "1", "disposition": {"attached_pic": 1},
+            }])
+
     def test_same_stem_different_formats_get_distinct_normalized_names(self):
         fixtures = ROOT / "tests" / "fixtures" / "printing" / "sample"
         for source, name in ((fixtures / "video.mp4", "clip.mp4"),
