@@ -654,6 +654,13 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         self.assertEqual(explicit["resolvedPreferences"]["themePack"], "neutral")
         self.assertEqual(self.returning_video(profile)["resolvedPreferences"]["themePack"],
                          "azure-cosmos-db")
+        revision = onboarding_policy.plan_video(
+            "revision", url, profile, existing_brief=yolo["resolvedPreferences"])
+        themed_revision = onboarding_policy.plan_video(
+            "revision", url, profile, existing_brief=yolo["resolvedPreferences"],
+            overrides={"themePack": "azure-cosmos-db"})
+        self.assertNotIn("themePack", revision["resolvedPreferences"])
+        self.assertEqual(themed_revision["resolvedPreferences"]["themePack"], "azure-cosmos-db")
 
     def test_returning_yolo_url_skips_setup_and_honors_consent(self):
         plan = onboarding_policy.plan_video(

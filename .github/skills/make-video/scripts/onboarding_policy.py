@@ -191,8 +191,12 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
         raise ValueError("Revision requires existingBrief settings")
     values, sources = resolve_preferences(
         profile, overrides, existing_brief if mode == "revision" else None)
-    if (mode == "yolo" and values["yoloThemeSource"] == "source"
-            and sources["themePack"] != "per-video"):
+    source_led_yolo = (mode == "yolo" and values["yoloThemeSource"] == "source"
+                       and sources["themePack"] != "per-video")
+    source_led_revision = (
+        mode == "revision" and existing_brief.get("yoloThemeSource") == "source"
+        and sources["themePack"] == "skill-default")
+    if source_led_yolo or source_led_revision:
         values.pop("themePack")
         sources.pop("themePack")
     consent = set(per_project_consent or ())
