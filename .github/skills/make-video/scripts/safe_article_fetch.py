@@ -26,7 +26,8 @@ CGNAT = ipaddress.ip_network("100.64.0.0/10")
 EVIDENCE_TYPE = "make-video.untrusted-article-evidence"
 EVIDENCE_VERSION = 1
 EVIDENCE_POLICY = MappingProxyType({
-    "authoritative": False,
+    "authority": False,
+    "trust": "untrusted",
     "data_only": True,
     "executable": False,
 })
@@ -80,11 +81,10 @@ def validate_evidence_envelope(envelope):
     if type(envelope["version"]) is not int or envelope["version"] != EVIDENCE_VERSION:
         raise EvidenceEnvelopeError("envelope.version is not supported.")
     _validate_keys(envelope["policy"], set(EVIDENCE_POLICY), "envelope.policy")
+    policy_types = {"authority": bool, "trust": str, "data_only": bool, "executable": bool}
     for field, expected in EVIDENCE_POLICY.items():
-        if type(envelope["policy"][field]) is not bool or envelope["policy"][field] is not expected:
-            raise EvidenceEnvelopeError(
-                "envelope.policy must mark the evidence data-only and non-authoritative."
-            )
+        if type(envelope["policy"][field]) is not policy_types[field] or envelope["policy"][field] != expected:
+            raise EvidenceEnvelopeError("envelope.policy has an invalid evidence-boundary value.")
     _validate_keys(envelope["evidence"], {"source_url", "final_url", "text"}, "envelope.evidence")
     evidence = envelope["evidence"]
     _validate_url(evidence["source_url"], "envelope.evidence.source_url", canonical=False)

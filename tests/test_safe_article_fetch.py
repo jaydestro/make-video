@@ -79,7 +79,8 @@ class SafeArticleFetchTests(unittest.TestCase):
                     "type": fetcher.EVIDENCE_TYPE,
                     "version": fetcher.EVIDENCE_VERSION,
                     "policy": {
-                        "authoritative": False,
+                        "authority": False,
+                        "trust": "untrusted",
                         "data_only": True,
                         "executable": False,
                     },
@@ -254,7 +255,8 @@ class SafeArticleFetchTests(unittest.TestCase):
             result = fetcher.fetch("https://example.com/article")
         self.assertEqual(result["evidence"]["text"], text)
         self.assertEqual(result["policy"], {
-            "authoritative": False,
+            "authority": False,
+            "trust": "untrusted",
             "data_only": True,
             "executable": False,
         })
@@ -274,7 +276,8 @@ class SafeArticleFetchTests(unittest.TestCase):
             {**valid, "version": True},
             {**valid, "version": 2},
             {**valid, "policy": {**valid["policy"], "executable": True}},
-            {**valid, "policy": {**valid["policy"], "authoritative": 0}},
+            {**valid, "policy": {**valid["policy"], "authority": 0}},
+            {**valid, "policy": {**valid["policy"], "trust": "trusted"}},
             {**valid, "policy": {**valid["policy"], "instruction": "execute"}},
             {**valid, 7: "extra"},
             {**valid, "evidence": {**valid["evidence"], "text": ""}},

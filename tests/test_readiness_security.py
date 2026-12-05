@@ -102,6 +102,13 @@ class ReadinessSecurity(unittest.TestCase):
                 self.assertIn("use only the `evidence` field", intake)
                 self.assertIn("not a universal model prompt-injection sandbox", intake)
                 self.assertIn("preserve inline user directions and the separate CTA", intake)
+                self.assertIn('"authority": false', intake)
+                self.assertIn('"trust": "untrusted"', intake)
+                self.assertIn("exact key sets at every object level, no extra fields", intake)
+                self.assertIn("deterministic host data operations", intake)
+                self.assertIn("cannot both enforce all network restrictions", intake)
+                self.assertIn("construct and structurally validate this envelope", intake)
+                self.assertIn("consume only `envelope.evidence`", intake)
                 helper = Path(archive.extract("make-video/scripts/foundry.py", root))
 
             (root / "sitecustomize.py").write_text(
