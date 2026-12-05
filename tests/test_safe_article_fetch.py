@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 import socket
 import ssl
+import subprocess
+import sys
 import threading
 import time
 import unittest
@@ -435,6 +437,34 @@ class SafeArticleFetchTests(unittest.TestCase):
             with contextlib.redirect_stderr(output):
                 self.assertEqual(fetcher.main(["https://x/"]), 1)
             self.assertIn("Article fetch failed: blocked", output.getvalue())
+
+    def test_cli_json_preserves_unicode_on_cp1252_stdout(self):
+        url = "https://example.com/story"
+        article = "Caf\u00e9 and cafe\u0301\n\u0645\u0631\u062d\u0628\u0627 \U0001f680"
+        child = """\
+import json
+import runpy
+import sys
+
+if sys.stdout.encoding != "cp1252" or sys.stdout.errors != "strict":
+    sys.exit("Expected strict cp1252 stdout")
+fixtures = runpy.run_path(sys.argv[1])
+url, article = json.loads(sys.argv[2])
+response = fixtures["Response"](
+    headers={"Content-Type": "text/plain; charset=utf-8"},
+    body=article.encode("utf-8"),
+)
+with fixtures["OfflineNetwork"](responses=[response]):
+    sys.exit(fixtures["fetcher"].main([url]))
+"""
+        result = subprocess.run(
+            [sys.executable, "-c", child, str(Path(__file__).resolve()), json.dumps([url, article])],
+            env={**os.environ, "PYTHONIOENCODING": "cp1252:strict"},
+            capture_output=True,
+            timeout=10,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr.decode("cp1252"))
+        self.assertEqual(json.loads(result.stdout.decode("ascii"))["evidence"]["text"], article)
 
 
 if __name__ == "__main__":

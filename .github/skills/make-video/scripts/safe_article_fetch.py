@@ -425,7 +425,7 @@ def main(argv=None):
     except (FetchError, EvidenceEnvelopeError) as exc:
         print(f"Article fetch failed: {exc}", file=sys.stderr)
         return 1
-    print(json.dumps(result, ensure_ascii=False))
+    print(json.dumps(result, ensure_ascii=True))
     return 0
 
 
