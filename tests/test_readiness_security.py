@@ -225,10 +225,12 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
             with self.subTest(fixture=fixture["name"]):
                 if fixture["protectedActions"]:
                     self.assertEqual(fixture["policyScope"], "video")
-                    self.assertTrue(
-                        onboarding_policy.FOUNDRY_SYNTHESIS_CONSENTS
-                        <= set(fixture["perProjectConsent"])
-                    )
+                    for action in fixture["protectedActions"]:
+                        self.assertTrue(
+                            onboarding_policy.action_consents(
+                                action, fixture["speechRoute"])
+                            <= set(fixture["perProjectConsent"])
+                        )
 
     def test_revision_requires_and_preserves_existing_brief(self):
         with self.assertRaisesRegex(ValueError, "requires existingBrief"):
@@ -287,6 +289,89 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         self.assertEqual(plan["protectedActions"], [])
         self.assertIn("spend", plan["permissionsRequired"])
         self.assertIn("synthesize", plan["permissionsRequired"])
+
+    def test_send_text_and_recording_require_matching_route_consent(self):
+        foundry = onboarding_policy.plan_video(
+            "interview", None, {"speechRoute": "foundry"},
+            requested_actions={"sendText"},
+        )
+        self.assertIn("sendText", foundry["blockedActions"])
+        self.assertNotIn("sendText", foundry["actions"])
+        foundry = onboarding_policy.plan_video(
+            "interview", None, {"speechRoute": "foundry"},
+            per_project_consent={"sendText"},
+            requested_actions={"sendText"},
+        )
+        self.assertIn("sendText", foundry["actions"])
+
+        recording = onboarding_policy.plan_video(
+            "interview", None, {"speechRoute": "recording"},
+            requested_actions={"useRecording"},
+        )
+        self.assertIn("useRecording", recording["blockedActions"])
+        recording = onboarding_policy.plan_video(
+            "interview", None, {"speechRoute": "recording"},
+            per_project_consent={"useRecording"},
+            requested_actions={"useRecording"},
+        )
+        self.assertIn("useRecording", recording["actions"])
+        self.assertNotIn("synthesize", recording["actions"])
+
+    def test_synthesis_requires_supported_generated_route(self):
+        for profile in (
+            {},
+            {"speechRoute": "recording"},
+            {"speechRoute": "remote-unknown"},
+        ):
+            with self.subTest(profile=profile):
+                plan = onboarding_policy.plan_video(
+                    "interview", None, profile,
+                    per_project_consent=onboarding_policy.FOUNDRY_SYNTHESIS_CONSENTS,
+                    requested_actions={"synthesize"},
+                )
+                self.assertIn("synthesize", plan["blockedActions"])
+                self.assertNotIn("synthesize", plan["actions"])
+        local = onboarding_policy.plan_video(
+            "interview", None, {"speechRoute": "local"},
+            per_project_consent={"synthesize"},
+            requested_actions={"synthesize"},
+        )
+        self.assertIn("synthesize", local["actions"])
+        self.assertEqual(local["protectedActions"], ["synthesize"])
+
+    def test_checker_rejects_mutated_transfer_and_recording_actions(self):
+        report = onboarding_policy.smoke_contract()
+        foundry = next(fixture for fixture in report["fixtures"]
+                       if fixture["name"] == "Foundry text transfer consented")
+        recording = next(fixture for fixture in report["fixtures"]
+                         if fixture["name"] == "recording use consented")
+        self.assertIn("sendText", foundry["actions"])
+        self.assertIn("useRecording", recording["actions"])
+        foundry["perProjectConsent"].remove("sendText")
+        recording["perProjectConsent"].remove("useRecording")
+        failures = onboarding_policy.check_contract(report)
+        self.assertTrue(any("unauthorized protected action sendText" in item
+                            for item in failures))
+        self.assertTrue(any("unauthorized protected action useRecording" in item
+                            for item in failures))
+
+    def test_checker_rejects_mutated_synthesis_on_invalid_routes(self):
+        report = onboarding_policy.smoke_contract()
+        for name in (
+            "missing route synthesis blocked",
+            "recording synthesis blocked",
+            "unsupported route synthesis blocked",
+        ):
+            target = next(fixture for fixture in report["fixtures"]
+                          if fixture["name"] == name)
+            target["actions"].append("synthesize")
+            target["protectedActions"].append("synthesize")
+        failures = onboarding_policy.check_contract(report)
+        self.assertEqual(
+            len([item for item in failures
+                 if "unauthorized protected action synthesize" in item]),
+            3,
+        )
 
     def test_defaults_precedence_and_override_isolation_are_observable(self):
         saved = {"speechRoute": "foundry", "orientation": "portrait"}

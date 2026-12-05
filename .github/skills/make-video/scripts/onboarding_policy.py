@@ -29,14 +29,35 @@ PROTECTED_ACTIONS = frozenset({
     "assign-rbac",
     "change-auth-policy",
     "authenticate",
+    "sendText",
     "spend",
     "synthesize",
+    "useRecording",
 })
 PROTECTED_ACTION_PERMISSIONS = {
+    "sendText": "sendText",
     "spend": "spend",
     "synthesize": "synthesize",
+    "useRecording": "useRecording",
 }
 FOUNDRY_SYNTHESIS_CONSENTS = frozenset({"sendText", "spend", "synthesize"})
+GENERATED_SPEECH_ROUTES = frozenset({"foundry", "local"})
+
+
+def action_consents(action, route):
+    """Return the per-project consents required for one protected action and route."""
+    permission = PROTECTED_ACTION_PERMISSIONS.get(action)
+    if action == "synthesize":
+        if route not in GENERATED_SPEECH_ROUTES:
+            return frozenset()
+        if route == "foundry":
+            return FOUNDRY_SYNTHESIS_CONSENTS
+        return frozenset({"synthesize"})
+    if action == "sendText":
+        return frozenset({"sendText"}) if route == "foundry" else frozenset()
+    if action == "useRecording":
+        return frozenset({"useRecording"}) if route == "recording" else frozenset()
+    return frozenset({permission}) if permission else frozenset()
 
 
 def _preferences(values):
@@ -116,7 +137,7 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
         required_permissions = {"sendText", "spend", "synthesize"}
     elif route == "recording":
         required_permissions = {"useRecording"}
-    elif route:
+    elif route == "local":
         required_permissions = {"synthesize"}
     else:
         required_permissions = set()
@@ -124,14 +145,9 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
     blocked_actions = []
     protected_actions = []
     for action in set(requested_actions or ()):
-        permission = PROTECTED_ACTION_PERMISSIONS.get(action)
         if action in PROTECTED_ACTIONS:
-            action_consents = (
-                FOUNDRY_SYNTHESIS_CONSENTS
-                if route == "foundry" and action == "synthesize"
-                else frozenset({permission}) if permission else frozenset()
-            )
-            if action_consents and action_consents <= consent:
+            required_consents = action_consents(action, route)
+            if required_consents and required_consents <= consent:
                 actions.append(action)
                 protected_actions.append(action)
             else:
@@ -195,6 +211,36 @@ def smoke_contract():
              **plan_video("interview", None, saved)},
             {"name": "local recording remains selected",
              **plan_video("interview", None, {"speechRoute": "recording"})},
+            {"name": "recording use consented",
+             **plan_video(
+                 "interview", None, {"speechRoute": "recording"},
+                 per_project_consent={"useRecording"},
+                 requested_actions={"useRecording"})},
+            {"name": "Foundry text transfer consented",
+             **plan_video(
+                 "interview", None, saved,
+                 per_project_consent={"sendText"},
+                 requested_actions={"sendText"})},
+            {"name": "local synthesis consented",
+             **plan_video(
+                 "interview", None, {"speechRoute": "local"},
+                 per_project_consent={"synthesize"},
+                 requested_actions={"synthesize"})},
+            {"name": "missing route synthesis blocked",
+             **plan_video(
+                 "interview", None, {},
+                 per_project_consent={"synthesize"},
+                 requested_actions={"synthesize"})},
+            {"name": "recording synthesis blocked",
+             **plan_video(
+                 "interview", None, {"speechRoute": "recording"},
+                 per_project_consent={"synthesize"},
+                 requested_actions={"synthesize"})},
+            {"name": "unsupported route synthesis blocked",
+             **plan_video(
+                 "interview", None, {"speechRoute": "remote-unknown"},
+                 per_project_consent={"synthesize"},
+                 requested_actions={"synthesize"})},
             {"name": "URL-only YOLO skips setup",
              **plan_video("yolo", "https://example.com/article", saved)},
             {"name": "project consent is separate",
@@ -234,13 +280,8 @@ def check_contract(report):
             if scope != "video":
                 failures.append(f"{fixture['name']}: protected action outside video {action}")
                 continue
-            permission = PROTECTED_ACTION_PERMISSIONS.get(action)
-            action_consents = (
-                FOUNDRY_SYNTHESIS_CONSENTS
-                if fixture.get("speechRoute") == "foundry" and action == "synthesize"
-                else frozenset({permission}) if permission else frozenset()
-            )
-            if not action_consents or not action_consents <= consent:
+            required_consents = action_consents(action, fixture.get("speechRoute"))
+            if not required_consents or not required_consents <= consent:
                 failures.append(f"{fixture['name']}: unauthorized protected action {action}")
         if set(fixture.get("blockedActions", ())) & planned:
             failures.append(f"{fixture['name']}: blocked action planned")
@@ -260,6 +301,18 @@ def check_contract(report):
         failures.append("Foundry route was replaced")
     if by_name["local recording remains selected"]["speechRoute"] != "recording":
         failures.append("recording route was replaced")
+    if "useRecording" not in by_name["recording use consented"]["actions"]:
+        failures.append("consented recording was not planned")
+    if "sendText" not in by_name["Foundry text transfer consented"]["actions"]:
+        failures.append("consented Foundry text transfer was not planned")
+    if "synthesize" not in by_name["local synthesis consented"]["actions"]:
+        failures.append("consented local synthesis was not planned")
+    for name in (
+            "missing route synthesis blocked",
+            "recording synthesis blocked",
+            "unsupported route synthesis blocked"):
+        if "synthesize" not in by_name[name]["blockedActions"]:
+            failures.append(f"{name}: synthesis was not blocked")
     url = by_name["URL-only YOLO skips setup"]
     if not url["urlOnlyYolo"] or url["setupInvoked"] or url["setupOffer"]:
         failures.append("URL-only YOLO invoked or offered setup")
