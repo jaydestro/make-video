@@ -4,6 +4,7 @@ import io
 import os
 from pathlib import Path
 import socket
+import ssl
 import threading
 import time
 import unittest
@@ -16,9 +17,9 @@ fetcher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fetcher)
 
 
-def record(ip):
+def record(ip, port=443):
     family = socket.AF_INET6 if ":" in ip else socket.AF_INET
-    address = (ip, 443, 0, 0) if family == socket.AF_INET6 else (ip, 443)
+    address = (ip, port, 0, 0) if family == socket.AF_INET6 else (ip, port)
     return family, socket.SOCK_STREAM, 0, "", address
 
 
@@ -90,6 +91,34 @@ class SafeArticleFetchTests(unittest.TestCase):
             self.assertEqual(net.sockets[1][1].connect.call_args.args[0], record("8.8.8.8")[4])
             net.context.wrap_socket.assert_called_once_with(net.sockets[1][1], server_hostname="example.com")
 
+    def test_tls_rejects_legacy_protocols_with_permissive_host_defaults(self):
+        with OfflineNetwork() as net:
+            net.context.minimum_version = ssl.TLSVersion.TLSv1
+            fetcher.fetch("https://example.com/")
+            self.assertEqual(net.context.minimum_version, ssl.TLSVersion.TLSv1_2)
+
+    def test_public_https_port_and_fragment_remain_supported(self):
+        with OfflineNetwork([[record("8.8.8.8", 8443)]]) as net:
+            result = fetcher.fetch("https://Example.COM:8443/news?q=one#section")
+            self.assertEqual(result["final_url"], "https://example.com:8443/news?q=one#section")
+            net.dns.assert_called_once_with("example.com", 8443, type=socket.SOCK_STREAM)
+            self.assertEqual(net.sockets[0][1].connect.call_args.args[0], ("8.8.8.8", 8443))
+            sent = net.sockets[0][1].sendall.call_args.args[0]
+            self.assertIn(b"GET /news?q=one HTTP/1.1\r\n", sent)
+            self.assertIn(b"Host: example.com:8443\r\n", sent)
+
+        ipv6 = "2606:4700:4700::1111"
+        with OfflineNetwork([[record(ipv6, 8443)]]) as net:
+            result = fetcher.fetch(f"https://[{ipv6}]:8443/news#section")
+            self.assertEqual(result["final_url"], f"https://[{ipv6}]:8443/news#section")
+            self.assertEqual(net.sockets[0][1].connect.call_args.args[0], record(ipv6, 8443)[4])
+            self.assertIn(f"Host: [{ipv6}]:8443\r\n".encode(), net.sockets[0][1].sendall.call_args.args[0])
+
+        with OfflineNetwork([[record("10.0.0.1", 8443)]]) as net:
+            with self.assertRaisesRegex(fetcher.FetchError, "non-public"):
+                fetcher.fetch("https://private.example:8443/news#section")
+            self.assertEqual(net.sockets, [])
+
     def test_all_dns_answers_checked_before_dial_including_rebinding(self):
         with OfflineNetwork([[record("8.8.8.8"), record("127.0.0.1")]]) as net:
             with self.assertRaisesRegex(fetcher.FetchError, "non-public"):
@@ -121,6 +150,14 @@ class SafeArticleFetchTests(unittest.TestCase):
             self.assertEqual(net.dns.call_count, 2)
             self.assertEqual(net.sockets[1][1].connect.call_args.args[0][0], "1.1.1.1")
             self.assertEqual(net.context.wrap_socket.call_args.kwargs["server_hostname"], "next.example")
+
+    def test_redirect_to_public_https_port_and_fragment(self):
+        responses = [Response(302, {"Location": "https://next.example:8443/story#section"}),
+                     Response(200, body=b"<article>Second</article>")]
+        with OfflineNetwork([[record("8.8.8.8")], [record("1.1.1.1", 8443)]], responses) as net:
+            result = fetcher.fetch("https://example.com/")
+            self.assertEqual(result["final_url"], "https://next.example:8443/story#section")
+            self.assertEqual(net.sockets[1][1].connect.call_args.args[0], ("1.1.1.1", 8443))
 
     def test_redirect_private_downgrade_credentials_and_missing_location(self):
         for location in ("https://private.example/", "http://example.com/", "https://u:p@example.com/", None):
@@ -163,8 +200,8 @@ class SafeArticleFetchTests(unittest.TestCase):
                 fetcher.fetch("https://example.com/")
 
     def test_invalid_urls_are_rejected_without_dns(self):
-        urls = ("http://example.com", "https://user@example.com", "https://example.com:444/",
-                "https://example.com/#fragment", "https://example.com/a b",
+        urls = ("http://example.com", "https://user@example.com", "https://example.com:0/",
+                "https://example.com:65536/", "https://example.com/a b",
                 "https://example.com\\@localhost/", "https://example.com:bad/",
                 "https://[::1", "https://", "https://exa_mple.com/",
                 "https://example.com:", "https://[::1]junk/")
