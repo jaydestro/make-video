@@ -15,6 +15,8 @@ All six are 24 kHz mono, signed 16-bit PCM, at the model's normal speed. The hel
 
 ## Install once
 
+The commands in this section are for a separately authorized operator, not discovery or a video job. Approve the host, package and model sources, destination and downloads first. If setup is declined, leave the host unchanged.
+
 From the repository root, use 64-bit CPython **3.13** (gallery rendered with 3.13.14). The examples use a virtual environment and download **two** assets into the ignored `.local/kokoro` directory. Do not commit the environment, model, or style bank. Internet access is needed for this installation only.
 
 **Windows (PowerShell)**

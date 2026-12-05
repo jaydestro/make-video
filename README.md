@@ -10,7 +10,7 @@ For a technical walkthrough, [watch Azure Cosmos DB with Python](examples/cosmos
 
 ## Install for your agent and onboard
 
-Setup takes three steps: install the skill, activate it, then run onboarding. Onboarding checks the environment where videos will be made, helps you choose and set up narration, and makes a five-second proof video once narration is authorized. Find your agent below and follow its row from left to right. Already set up? [Make your first video](#make-your-first-video).
+Install and activate the skill, then optionally run onboarding. Onboarding checks the environment where videos will be made, helps you choose narration, and makes a five-second proof once that route is authorized. Missing setup is a separate operator task. Find your agent below and follow its row from left to right. Already set up? [Make your first video](#make-your-first-video).
 
 | Agent | Install | Activate | Onboard |
 | --- | --- | --- | --- |
@@ -26,9 +26,9 @@ The `npx` installer needs Node.js/npm. In a clone of this repository, start Copi
 
 For hosted chats, attach source files in the chat. For hosted chats and cloud workers, request downloadable outputs rather than paths on the worker.
 
-Run onboarding where videos will be made. The agent checks what's installed and asks where narration should come from: **Local voice model**, a **Remote voice provider** such as billed Microsoft Foundry speech, or **Skip voice setup for now**. It asks before installing missing tools or using paid speech. Choose **Save for this workspace** to reuse preferences or **Use this time only** to leave them unsaved.
+Run onboarding where videos will be made. The agent checks what's installed and asks where narration should come from: **Local voice model**, a **Remote voice provider** such as billed Microsoft Foundry speech, or **Skip voice setup for now**. Discovery is read-only: the video agent does not install tools, sign in or provision resources. An authorized operator handles any missing setup separately; paid speech needs its own permission. Choose **Save for this workspace** to reuse preferences or **Use this time only** to leave them unsaved.
 
-**For Foundry narration:** the agent uses Microsoft Entra ID by default: install [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) and run `az login` in the environment running narration. If your account allows key authentication, you can instead set `AZURE_OPENAI_API_KEY` there and tell the agent to use your API key; it never switches to a key on its own. You need an Azure subscription; the bundled helper also needs Python 3.10+. Onboarding checks access and helps create a speech deployment with approval. [Full requirements](docs/setup.md#requirements-by-route) · [Foundry setup](providers/foundry.md#install-and-sign-in).
+**For Foundry narration:** the agent uses an existing Microsoft Entra ID session by default. For Entra, the bundled helper needs Python 3.10+, Azure CLI and an existing compatible deployment. If setup is missing, the operator handles installation, authentication or provisioning separately; onboarding never performs those changes. API-key authentication is used only if you explicitly specify it and does not require Azure CLI; the agent never switches to it on its own. [Full requirements](docs/setup.md#requirements-by-route) · [Foundry setup](providers/foundry.md#install-and-sign-in).
 
 With narration authorized, the agent makes a five-second “Hello, world!” proof or reports what's missing. Hosted onboarding checks the hosted environment.
 
