@@ -2,6 +2,10 @@
 
 Version numbers below refer to published Claude Code plugin releases. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
+## 1.2.1
+
+- Made Foundry API-key authentication strictly opt-in: the agent uses Microsoft Entra ID unless the user specifies a key, and never offers, infers or falls back to one.
+
 ## 1.2.0
 
 - Allowed API-key authentication for Foundry narration when the account permits it and the user chooses it. Microsoft Entra ID remains recommended. Keys stay in an environment variable and are never requested in chat, printed, or saved.

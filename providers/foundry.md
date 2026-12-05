@@ -6,7 +6,7 @@ Local models cost nothing per speech request and can run offline. Choose Foundry
 
 In agent chat, use **`/make-video foundry`** or say **"Set up Foundry for narration."** This configures the provider; paid speech still requires separate permission. Use `/make-video onboarding` when you also want the workspace readiness and narrated-video proof.
 
-For Foundry narration on your computer, we recommend **Microsoft Entra ID**: install **Azure CLI** and sign in. If your account allows key authentication, you can [use an API key](#use-an-api-key-instead) instead. The bundled helper also needs **Python 3.10+**, with no extra Python packages. Azure CLI is `az`; GitHub CLI (`gh`), Azure Developer CLI (`azd`), Bicep, and local voice-model downloads are not required.
+For Foundry narration on your computer, the agent uses **Microsoft Entra ID** by default: install **Azure CLI** and sign in. If your account allows key authentication, you can [specify an API key](#use-an-api-key-instead) instead. The bundled helper also needs **Python 3.10+**, with no extra Python packages. Azure CLI is `az`; GitHub CLI (`gh`), Azure Developer CLI (`azd`), Bicep, and local voice-model downloads are not required.
 
 | Platform | Azure CLI setup |
 | --- | --- |
@@ -42,19 +42,19 @@ $env:AZURE_OPENAI_API_KEY = Read-Host "API key" -MaskInput
 read -rs AZURE_OPENAI_API_KEY && export AZURE_OPENAI_API_KEY
 ```
 
-Azure CLI isn't needed for key authentication. Never paste the key into chat; the agent records only that you chose a key and the variable name. Accounts with `disableLocalAuth: true`, including those onboarding creates for Entra, reject keys.
+Azure CLI isn't needed for key authentication. Then tell the agent to use it, for example `Use my API key for Foundry narration.` The agent uses Entra unless you specify a key, even when the variable is set. Never paste the key into chat; the agent records only that you specified a key and the variable name. Accounts with `disableLocalAuth: true`, including those onboarding creates for Entra, reject keys.
 
 ## What onboarding needs from you
 
 An Azure account alone is not enough. After sign-in, the agent discovers resources and asks only unanswered choices, one at a time:
 
 1. **Target:** tenant/subscription, reuse or create a Foundry account, and a region if creating one. Existing endpoints and deployment IDs are discovered rather than typed from memory.
-2. **Permission to fill the gaps:** the proposed account/deployment, model version, capacity, authentication method (Entra recommended, or API key), required role assignment and `Owner` tag if creating resources. An account plus a TTS deployment suffices; no project or voice agent is needed.
+2. **Permission to fill the gaps:** the proposed account/deployment, model version, capacity, authentication method (Entra unless you specify an API key), required role assignment and `Owner` tag if creating resources. An account plus a TTS deployment suffices; no project or voice agent is needed.
 3. **Permission to test:** exact sample text ("Hello, world!" for onboarding), voice, expected cost and budget. This is separate from permission to provision and does not authorize full narration.
 
 The agent verifies provider registration, model availability, quota, network reachability and permissions. Provisioning requires resource-management access; inference with Entra requires `Cognitive Services OpenAI User` scoped to the account, while an API key needs no role. Role assignments require separate RBAC permission. If you lack it, onboarding supplies the administrator with the principal, account scope and requested role; it does not ask everyone to become subscription Owner.
 
-New accounts use `AIServices`, SKU `S0`, a custom subdomain and, unless you choose API-key auth, `disableLocalAuth: true`. Existing shared networking/authentication settings are not changed without separate approval. The agent never switches to a key on its own. Saving preferences never saves a key, token or future spending permission.
+New accounts use `AIServices`, SKU `S0`, a custom subdomain and, unless you specify API-key auth, `disableLocalAuth: true`. Existing shared networking/authentication settings are not changed without separate approval. The agent never switches to a key on its own. Saving preferences never saves a key, token or future spending permission.
 
 ## Cross-platform helper
 
@@ -108,7 +108,7 @@ These are **Azure Speech** listening surfaces. A Speech HD voice or SSML style i
 ## Connect a Foundry deployment
 
 1. Select the Azure tenant, subscription, resource, region, calling identity and spend limit. Preselect **`gpt-4o-mini-tts`** for hosted narration; verify model availability, voice choices, quota and current [Azure OpenAI pricing](https://azure.microsoft.com/pricing/details/cognitive-services/openai-service/) first. If unavailable, explain the alternatives rather than switching regions or purchasing capacity.
-2. Reuse an existing compatible model deployment when possible. For new infrastructure follow **Set up Foundry for narration** in the skill. Use the resource's Azure OpenAI endpoint, the **deployment name**, and Microsoft Entra authentication with a scoped inference role (recommended), or an API key from an environment variable. Keys never belong in the repository or handoff.
+2. Reuse an existing compatible model deployment when possible. For new infrastructure follow **Set up Foundry for narration** in the skill. Use the resource's Azure OpenAI endpoint, the **deployment name**, and Microsoft Entra authentication with a scoped inference role (the default), or an API key you specify, read from an environment variable. Keys never belong in the repository or handoff.
 3. Before sending text, agree what can leave the machine and whether authorization covers an audition, full narration, or both. Follow the [text-to-speech quickstart](https://learn.microsoft.com/azure/ai-foundry/openai/text-to-speech-quickstart) for the deployed model's SDK/API version. Request a supported audio format, decode the file and verify speech before sending the full script. Align captions to the measured audio; do not assume the speech response contains word boundaries.
 4. Keep the billable deployment, voice, delivery settings, pronunciation decisions and estimated or reported usage in the private project. Preserve validated audio between retries.
 

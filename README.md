@@ -1,6 +1,6 @@
 # Make Video
 
-`make-video` is an [agent skill](https://agentskills.io/) that turns a public article, a script, or an idea into a narrated video. Use it with GitHub Copilot, Claude, Codex, Cursor, ChatGPT, or another agent that supports skills. Give your agent a URL to let it choose the shots and voice, or use the interview to direct the story yourself.
+`make-video` is an [agent skill](https://agentskills.io/) that turns a public article, a script, or an idea into a narrated video. Use it with GitHub Copilot, Copilot Code, Claude, Codex, Cursor, ChatGPT, or another agent that supports skills. Give your agent a URL to let it choose the shots and voice, or use the interview to direct the story yourself.
 
 [![Moonshift animated preview: Biscuit the aviator corgi flies over a sunset skyline](examples/moonshift/preview.gif)](examples/moonshift/v2/landscape/burned/video.mp4?raw=true)
 
@@ -18,6 +18,7 @@ Setup takes three steps: install the skill, activate it, then run onboarding. On
 | Claude Code | In the terminal, run `claude plugin marketplace add jaydestro/make-video`, then `claude plugin install video@jaydestro-video` | Start a new Claude Code session. | `/video:make-video onboarding` |
 | Codex or Cursor | Copy the complete [skill folder](.github/skills/make-video) to `.agents/skills/make-video/` in the project. | Reload skills or start a new chat. | Codex: `$make-video onboarding`; Cursor: `/make-video onboarding` |
 | ChatGPT | In chat: `Install the make-video skill from https://github.com/jaydestro/make-video and reload it.` | Continue in the same chat. | `Use make-video to check video readiness.` |
+| Copilot Code (Microsoft 365 Copilot) | In chat: `Install the make-video skill from https://github.com/jaydestro/make-video.` | Follow the chat's prompts. | `Use make-video to check video readiness.` |
 | Claude web | Download `video-X.Y.Z.zip` from [Releases](https://github.com/jaydestro/make-video/releases). In [Your plugins](https://claude.ai/customize/plugins/yours), choose **Add → Upload plugin** and select the ZIP. | Enable the plugin and start a new chat. | `Use make-video to check video readiness.` |
 | GitHub Copilot cloud agent | Check the complete [skill folder](.github/skills/make-video) into the task repository at `.github/skills/make-video/` and enable Copilot cloud agent. | Assign an issue to Copilot whose task says `Use the make-video skill`. | In the issue: `Use make-video to check video readiness.` |
 
@@ -27,7 +28,7 @@ For hosted chats, attach source files in the chat. For hosted chats and cloud wo
 
 Run onboarding where videos will be made. The agent checks what's installed and asks where narration should come from: **Local voice model**, a **Remote voice provider** such as billed Microsoft Foundry speech, or **Skip voice setup for now**. It asks before installing missing tools or using paid speech. Choose **Save for this workspace** to reuse preferences or **Use this time only** to leave them unsaved.
 
-**For Foundry narration:** Microsoft Entra ID is recommended: install [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) and run `az login` in the environment running narration. If your account allows key authentication, you can set `AZURE_OPENAI_API_KEY` there instead; Azure CLI isn't needed for a key. You need an Azure subscription; the bundled helper also needs Python 3.10+. Onboarding checks access and helps create a speech deployment with approval. [Full requirements](docs/setup.md#requirements-by-route) · [Foundry setup](providers/foundry.md#install-and-sign-in).
+**For Foundry narration:** the agent uses Microsoft Entra ID by default: install [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) and run `az login` in the environment running narration. If your account allows key authentication, you can instead set `AZURE_OPENAI_API_KEY` there and tell the agent to use your API key; it never switches to a key on its own. You need an Azure subscription; the bundled helper also needs Python 3.10+. Onboarding checks access and helps create a speech deployment with approval. [Full requirements](docs/setup.md#requirements-by-route) · [Foundry setup](providers/foundry.md#install-and-sign-in).
 
 With narration authorized, the agent makes a five-second “Hello, world!” proof or reports what's missing. Hosted onboarding checks the hosted environment.
 

@@ -9,6 +9,7 @@ Discovery, rendering, delivery, and editorial quality are separate checks. Passi
 | GitHub Actions | Windows, macOS, and Ubuntu ran the offline printing fixture. The handoff test renders English audio with Arabic captions and checks that an edited handoff leaves its baseline intact. This is not a test of Arabic speech. |
 | GitHub Copilot cloud agent | The [cloud trial](https://github.com/jaydestro/make-video/pull/3) fetched a pinned URL and produced a 15-second portrait cut using supplied narration. The downloaded clean and captioned MP4s matched the reported hashes and decoded locally. Word-level timing, listening, and normal-speed playback remained unverified. |
 | ChatGPT | An operator tested installation by repository URL and reload. Rendering tools and persistence depend on the session. |
+| Copilot Code (Microsoft 365 Copilot) | An operator installed the skill by asking in chat and following its prompts. Rendering tools and persistence depend on the session. |
 | Claude Code | A clean profile registered the marketplace plugin and listed its `make-video` skill. That's an installation check, not a Claude web render. |
 | Other integrations | Codex/Cursor installation and live Foundry synthesis on macOS, Linux, and hosted workers were not qualified in this test pass. The offline helper tests mock Azure and do not establish live Azure access on those hosts. |
 
