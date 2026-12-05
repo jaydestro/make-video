@@ -18,6 +18,7 @@ import shutil
 import ssl
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -33,6 +34,29 @@ KEY_ENV = "AZURE_OPENAI_API_KEY"
 
 class FoundryError(Exception):
     pass
+
+
+class ProxyDependencyMissing(FoundryError):
+    pass
+
+
+class SafeArgumentParser(argparse.ArgumentParser):
+    def error(self, message):
+        markers = set()
+        names = {KEY_ENV}
+        arguments = getattr(self, "source_arguments", ())
+        for index, value in enumerate(arguments):
+            option, separator, attached = value.partition("=")
+            if option.startswith("--") and len(option) > 2 and "--api-key-env".startswith(option):
+                name = attached if separator else arguments[index + 1] if index + 1 < len(arguments) else ""
+                if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", name):
+                    names.add(name)
+        for name in names:
+            remember_credential(markers, os.environ.get(name, ""))
+        guarded_print(self.format_usage().rstrip(), markers, sys.stderr, "usage: foundry.py COMMAND [options]")
+        guarded_print("Error: invalid arguments; use --help for valid options.",
+                      markers, sys.stderr, "Invalid arguments.")
+        self.exit(2)
 
 
 def subscription_from_id(account_id):
@@ -114,7 +138,7 @@ def requests_for_proxy(proxy_scheme):
     try:
         import requests
     except ImportError:
-        raise FoundryError(
+        raise ProxyDependencyMissing(
             "This HTTPS or SOCKS proxy needs the optional requests package for safe HTTPS access; "
             "no request was made."
         ) from None
@@ -123,7 +147,7 @@ def requests_for_proxy(proxy_scheme):
         try:
             import socks  # noqa: F401
         except ImportError:
-            raise FoundryError(
+            raise ProxyDependencyMissing(
                 "This SOCKS proxy needs the optional requests SOCKS dependencies for safe HTTPS access; "
                 "no request was made."
             ) from None
@@ -163,6 +187,110 @@ def _requests_arm_get(url, credential, failure, proxy_scheme):
             return response.content
 
 
+def _curl_config_value(value):
+    if not isinstance(value, str) or any(ord(char) < 32 or ord(char) == 127 for char in value):
+        raise FoundryError("Invalid proxy or CA configuration; no management request was made.")
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _curl_arm_get(url, credential, failure, proxy, scheme, dependency):
+    markers = credential_markers(credential)
+    if not re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", credential):
+        raise FoundryError("Invalid management credential; no management request was made.")
+    if contains_credential(url.encode("utf-8"), markers) or contains_credential(proxy.encode("utf-8"), markers):
+        raise FoundryError("The proxy or management URL contains an active credential; no request was made.")
+    proxy_config = _curl_config_value(proxy)
+    bundle = (os.environ.get("REQUESTS_CA_BUNDLE") or os.environ.get("CURL_CA_BUNDLE")
+              or os.environ.get("SSL_CERT_FILE"))
+    if bundle:
+        if contains_credential(bundle.encode("utf-8"), markers):
+            raise FoundryError("The CA configuration contains an active credential; no request was made.")
+        bundle = os.path.abspath(bundle)
+        if contains_credential(bundle.encode("utf-8"), markers):
+            raise FoundryError("The CA configuration contains an active credential; no request was made.")
+    if (bundle and os.path.isdir(bundle)) or (not bundle and os.environ.get("SSL_CERT_DIR")):
+        raise FoundryError("The curl fallback requires a CA bundle file, not a CA directory.")
+    bundle_config = _curl_config_value(bundle) if bundle else None
+    executable = shutil.which("curl")
+    if not executable:
+        raise FoundryError(f"{dependency} A compatible curl is unavailable.")
+    executable = str(Path(executable).resolve())
+    if os.name == "nt" and Path(executable).suffix.lower() != ".exe":
+        raise FoundryError("A native curl executable is required; no management request was made.")
+    allowed = {
+        "PATH", "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "HOME", "USERPROFILE",
+        "LANG", "LC_ALL", "LC_CTYPE", "OPENSSL_CONF", "OPENSSL_MODULES",
+        "CURL_SSL_BACKEND", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "SSL_CERT_FILE", "SSL_CERT_DIR",
+        "PROGRAMDATA", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP", "TMPDIR", "ALLUSERSPROFILE",
+        "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432", "COMMONPROGRAMFILES",
+        "COMMONPROGRAMFILES(X86)", "COMMONPROGRAMW6432", "PUBLIC", "HOMEDRIVE", "HOMEPATH",
+        "COMSPEC", "PATHEXT",
+    }
+    environment = {name: value for name, value in os.environ.items() if name.upper() in allowed}
+    if (contains_credential(executable.encode("utf-8"), markers)
+            or any(contains_credential(name.encode("utf-8"), markers)
+                   or contains_credential(value.encode("utf-8", "surrogateescape"), markers)
+                   for name, value in environment.items())):
+        raise FoundryError("The curl environment contains an active credential; no request was made.")
+    version_command = [executable, "--disable", "--version"]
+    if any(contains_credential(argument.encode("utf-8"), markers) for argument in version_command):
+        raise FoundryError("Curl arguments contain an active credential; no request was made.")
+    try:
+        with tempfile.TemporaryDirectory(prefix="foundry-arm-curl-") as cwd:
+            if contains_credential(cwd.encode("utf-8", "surrogateescape"), markers):
+                raise FoundryError("The curl working directory contains an active credential; no request was made.")
+            options = dict(capture_output=True, check=False, env=environment, cwd=cwd)
+            try:
+                version = subprocess.run(version_command, stdin=subprocess.DEVNULL, timeout=10, **options)
+            except Exception:
+                raise FoundryError("Could not run a compatible curl; no management request was made.") from None
+            if version.returncode != 0 or not isinstance(version.stdout, bytes):
+                raise FoundryError("Could not run a compatible curl; no management request was made.")
+            match = re.match(rb"curl (\d+)\.(\d+)\.(\d+)(?:\s|$)", version.stdout)
+            protocols = re.search(rb"(?m)^Protocols:\s*(.*)$", version.stdout)
+            features = re.search(rb"(?m)^Features:\s*(.*)$", version.stdout)
+            if (not match or tuple(int(part) for part in match.groups()) < (7, 52, 0)
+                    or not protocols or b"https" not in protocols.group(1).lower().split()
+                    or not features or b"SSL" not in features.group(1).split()
+                    or (scheme == "https" and b"HTTPS-proxy" not in features.group(1).split())):
+                raise FoundryError("Installed curl cannot safely support this proxy; no management request was made.")
+            config = (f'header = "Authorization: Bearer {credential}"\n'
+                      f'header = "Accept: application/json"\nproxy = {proxy_config}\n')
+            if bundle_config:
+                config += f"cacert = {bundle_config}\n"
+                if scheme == "https":
+                    config += f"proxy-cacert = {bundle_config}\n"
+            command = [
+                executable, "--disable", "--config", "-", "--silent", "--show-error",
+                "--proto", "=https", "--max-time", "90", "--retry", "0", "--max-redirs", "0",
+                "--no-insecure", "--no-proxy-insecure", "--noproxy", "", "--globoff",
+                "--write-out", r"\n%{http_code}", "--url", url,
+            ]
+            if any(contains_credential(argument.encode("utf-8"), markers) for argument in command):
+                raise FoundryError("Curl arguments contain an active credential; no request was made.")
+            try:
+                result = subprocess.run(command, input=config.encode("utf-8"), timeout=95, **options)
+            except Exception:
+                raise FoundryError(
+                    "Curl management request failed; check proxy and TLS support. No retry was made."
+                ) from None
+            if result.returncode != 0 or not isinstance(result.stdout, bytes):
+                raise FoundryError("Curl management request failed; check proxy and TLS support. No retry was made.")
+            output = result.stdout
+            if len(output) < 4 or output[-4:-3] != b"\n" or not output[-3:].isdigit():
+                raise FoundryError("Curl returned an invalid management response; no retry was made.")
+            status = int(output[-3:])
+            if 300 <= status < 400:
+                raise FoundryError("Refusing HTTP redirect; no credential will be forwarded to another URL.")
+            if status != 200:
+                raise FoundryError(failure)
+            return output[:-4]
+    except FoundryError:
+        raise
+    except Exception:
+        raise FoundryError("Could not establish or clean an isolated curl working directory.") from None
+
+
 def arm_request(url, credential, failure):
     try:
         target = urllib.parse.urlsplit(url)
@@ -170,7 +298,10 @@ def arm_request(url, credential, failure):
             raise FoundryError("Refusing an untrusted Azure management endpoint.")
         proxies, scheme = proxy_settings("management.azure.com", credential_markers(credential))
         if scheme in ("https", "socks4", "socks4a", "socks5", "socks5h"):
-            return _requests_arm_get(url, credential, failure, scheme)
+            try:
+                return _requests_arm_get(url, credential, failure, scheme)
+            except ProxyDependencyMissing as missing:
+                return _curl_arm_get(url, credential, failure, proxies["https"], scheme, missing)
         bundle = os.environ.get("REQUESTS_CA_BUNDLE") or os.environ.get("CURL_CA_BUNDLE")
         if bundle and os.path.isdir(bundle):
             context = ssl.create_default_context(capath=bundle)
@@ -681,7 +812,8 @@ def synthesize(args, known_markers=None):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    source_arguments = list(sys.argv[1:] if argv is None else argv)
+    parser = SafeArgumentParser(prog="foundry.py", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     diagnose = commands.add_parser("doctor", help="Offline tool and cached Azure CLI session or API-key variable checks")
     diagnose.add_argument("--render-tools", action="store_true", help="Also report optional ffmpeg/ffprobe")
@@ -703,7 +835,9 @@ def main(argv=None):
     say.add_argument("--approve-synthesis", action="store_true", help="Approve this run's potentially billable request")
     say.add_argument("--api-version", default=SPEECH_VERSION,
                      help="Speech REST version (default: %(default)s); requires live runtime confirmation")
-    args = parser.parse_args(argv)
+    for target in (parser, diagnose, check, say):
+        target.source_arguments = source_arguments
+    args = parser.parse_args(source_arguments)
     known_markers = set()
     try:
         if args.command == "doctor":

@@ -5,6 +5,7 @@ Version numbers below refer to published Claude Code plugin releases unless mark
 ## Unreleased (plugin 1.2.8)
 
 - Prevented the Foundry helper from emitting or saving known active credentials reflected in raw or common encoded forms.
+- Made argument-parser failures generic, and added a stdin-only curl fallback for management checks when HTTPS or SOCKS proxy dependencies are unavailable.
 - Documented read-only preflight proxy dependencies and TLS differences. Entra remains the default; API-key authentication remains opt-in.
 
 ## 1.2.7

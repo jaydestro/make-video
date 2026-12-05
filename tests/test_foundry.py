@@ -3,9 +3,11 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import types
 import unittest
 from unittest import mock
@@ -146,6 +148,50 @@ class VoiceInstructions(unittest.TestCase):
                 self.assertNotRegex(instructions, pattern)
         self.assertIn("[Foundry helper](../scripts/foundry.py)", instructions)
         self.assertIn("handles credentials internally", instructions)
+
+
+class ArgumentParserSafety(unittest.TestCase):
+    def test_invalid_arguments_never_echo_supplied_values(self):
+        cases = (
+            ["doctor", "--auth", SECRET],
+            ["doctor", "--auth=" + SECRET],
+            ["doctor", "--unrecognized", SECRET],
+            [SECRET],
+            ["check", "--deployment", SECRET],
+        )
+        env = dict(os.environ, AZURE_OPENAI_API_KEY=SECRET)
+        for args in cases:
+            with self.subTest(arguments=args):
+                result = subprocess.run(
+                    [sys.executable, str(HELPER), *args],
+                    env=env, capture_output=True, text=True, timeout=30,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertNotIn(SECRET, result.stdout + result.stderr)
+                self.assertIn("usage:", result.stderr.lower())
+                self.assertIn("--help", result.stderr)
+
+    def test_program_name_is_not_taken_from_untrusted_argv(self):
+        error = io.StringIO()
+        with mock.patch.object(sys, "argv", [SECRET]), contextlib.redirect_stderr(error):
+            with self.assertRaises(SystemExit) as result:
+                foundry.main(["doctor", "--auth", SECRET])
+        self.assertEqual(result.exception.code, 2)
+        self.assertNotIn(SECRET, error.getvalue())
+
+    def test_usage_withholds_a_key_that_matches_a_static_option(self):
+        secret = "--approve-synthesis"
+        for option, name in (([], "AZURE_OPENAI_API_KEY"),
+                             (["--api-key-e", "CUSTOM_KEY"], "CUSTOM_KEY")):
+            with self.subTest(name=name):
+                env = dict(os.environ, **{name: secret})
+                result = subprocess.run(
+                    [sys.executable, str(HELPER), "synthesize", *option, "--auth", secret],
+                    env=env, capture_output=True, text=True, timeout=30,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertNotIn(secret, result.stdout + result.stderr)
+                self.assertIn("usage:", result.stderr.lower())
 
 
 class FoundryHelper(unittest.TestCase):
@@ -1469,7 +1515,11 @@ class FoundryHelper(unittest.TestCase):
 
 class ArmTransport(unittest.TestCase):
     def setUp(self):
+        self.workspace_root = ROOT / "out" / ("curl-workspaces-" + uuid.uuid4().hex)
+        self.workspace_root.mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, self.workspace_root)
         mock.patch.dict(foundry.os.environ, {}, clear=True).start()
+        mock.patch.object(foundry.tempfile, "tempdir", str(self.workspace_root)).start()
         self.proxies = mock.patch.object(foundry.urllib.request, "getproxies", return_value={}).start()
         self.bypass = mock.patch.object(foundry.urllib.request, "proxy_bypass", return_value=False).start()
         self.context = mock.patch.object(foundry.ssl, "create_default_context", return_value=mock.sentinel.tls).start()
@@ -1588,23 +1638,311 @@ class ArmTransport(unittest.TestCase):
 
     def test_missing_optional_proxy_transport_fails_closed(self):
         self.proxies.return_value = {"https": "https://proxy.example:8080"}
-        with mock.patch.dict(foundry.sys.modules, {"requests": None}):
+        with mock.patch.dict(foundry.sys.modules, {"requests": None}), \
+             mock.patch.object(foundry.shutil, "which", return_value=None):
             with self.assertRaises(foundry.FoundryError) as error:
                 self.request()
         self.assertIn("optional requests", str(error.exception))
+        self.assertIn("curl", str(error.exception))
         self.assertNotIn(ARM_SECRET, str(error.exception))
         self.build.assert_not_called()
 
     def test_missing_socks_dependency_fails_closed(self):
         self.proxies.return_value = {"https": "socks5://proxy.example:8080"}
         library, session, _ = self.fake_requests()
-        with mock.patch.dict(foundry.sys.modules, {"requests": library, "socks": None}):
+        with mock.patch.dict(foundry.sys.modules, {"requests": library, "socks": None}), \
+             mock.patch.object(foundry.shutil, "which", return_value=None):
             with self.assertRaises(foundry.FoundryError) as error:
                 self.request()
         self.assertIn("SOCKS dependencies", str(error.exception))
+        self.assertIn("curl", str(error.exception))
         self.assertNotIn(ARM_SECRET, str(error.exception))
         session.get.assert_not_called()
         self.build.assert_not_called()
+
+    def curl_version(self, features=b"SSL HTTPS-proxy"):
+        return subprocess.CompletedProcess(
+            ["curl"], 0,
+            b"curl 8.21.0 (test) libcurl/8.21.0\nProtocols: http https\nFeatures: " + features + b"\n",
+            b"",
+        )
+
+    def test_missing_proxy_dependencies_use_stdin_only_curl(self):
+        proxy_user = "synthetic-proxy-user"
+        proxy_password = "synthetic-proxy-password"
+        for scheme in ("https", "socks4", "socks4a", "socks5", "socks5h"):
+            with self.subTest(scheme=scheme):
+                proxy = f"{scheme}://{proxy_user}:{proxy_password}@proxy.example:8443"
+                self.proxies.return_value = {"https": proxy}
+                responses = [
+                    self.curl_version(),
+                    subprocess.CompletedProcess(["curl"], 0, b'{"ok": true}\n200', b""),
+                ]
+                with mock.patch.dict(foundry.sys.modules, {"requests": None}), \
+                     mock.patch.dict(foundry.os.environ, {
+                         "HTTPS_PROXY": proxy, "AZURE_OPENAI_API_KEY": SECRET,
+                         "REQUESTS_CA_BUNDLE": "synthetic-ca.pem",
+                     }), \
+                     mock.patch.object(foundry.shutil, "which", return_value="C:\\tools\\curl.exe"), \
+                     mock.patch.object(foundry.subprocess, "run", side_effect=responses) as run:
+                    self.assertEqual(self.request(), b'{"ok": true}')
+                self.assertEqual(run.call_count, 2)
+                version, request = run.call_args_list
+                self.assertEqual(version.args[0][1:], ["--disable", "--version"])
+                args = request.args[0]
+                self.assertEqual(args[1:4], ["--disable", "--config", "-"])
+                self.assertIn("--proto", args)
+                self.assertIn("=https", args)
+                self.assertNotIn("--location", args)
+                self.assertNotIn("--insecure", args)
+                self.assertNotIn("--proxy-insecure", args)
+                self.assertIn("--no-insecure", args)
+                self.assertIn("--no-proxy-insecure", args)
+                self.assertEqual(args[args.index("--retry") + 1], "0")
+                self.assertEqual(args[args.index("--max-redirs") + 1], "0")
+                self.assertEqual(args[args.index("--url") + 1], self.url)
+                self.assertFalse(request.kwargs.get("shell", False))
+                self.assertTrue(request.kwargs["capture_output"])
+                self.assertEqual(request.kwargs["timeout"], 95)
+                payload = request.kwargs["input"]
+                self.assertIn(b"Authorization: Bearer " + ARM_SECRET.encode(), payload)
+                self.assertIn(proxy.encode(), payload)
+                expected_ca = str(Path.cwd() / "synthetic-ca.pem").replace("\\", "\\\\").replace('"', '\\"')
+                self.assertIn(f'cacert = "{expected_ca}"'.encode(), payload)
+                if scheme == "https":
+                    self.assertIn(f'proxy-cacert = "{expected_ca}"'.encode(), payload)
+                for call in run.call_args_list:
+                    exposed = repr(call.args) + repr(call.kwargs.get("env"))
+                    for secret in (ARM_SECRET, SECRET, proxy_user, proxy_password):
+                        self.assertNotIn(secret, exposed)
+                    self.assertNotIn("AZURE_OPENAI_API_KEY", call.kwargs.get("env", {}))
+                self.build.assert_not_called()
+
+    def test_curl_uses_unique_cleaned_workspaces_on_success_and_redirect(self):
+        self.proxies.return_value = {"https": "https://proxy.example:8080"}
+        workspaces = []
+        for status in (200, 302):
+            calls = []
+
+            def invoke(command, **kwargs):
+                cwd = Path(kwargs["cwd"])
+                self.assertTrue(cwd.is_dir())
+                self.assertEqual(list(cwd.iterdir()), [])
+                self.assertEqual(cwd.parent, self.workspace_root)
+                self.assertNotEqual(cwd, Path.cwd())
+                self.assertNotIn(ARM_SECRET, str(cwd))
+                calls.append(cwd)
+                if "--version" in command:
+                    return self.curl_version()
+                return subprocess.CompletedProcess(command, 0, f"{{}}\n{status}".encode(), b"")
+
+            with mock.patch.dict(foundry.sys.modules, {"requests": None}), \
+                 mock.patch.object(foundry.shutil, "which", return_value="C:\\tools\\curl.exe"), \
+                 mock.patch.object(foundry.subprocess, "run", side_effect=invoke):
+                if status == 200:
+                    self.assertEqual(self.request(), b"{}")
+                else:
+                    with self.assertRaises(foundry.FoundryError):
+                        self.request()
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(calls[0], calls[1])
+            self.assertFalse(calls[0].exists())
+            workspaces.append(calls[0])
+        self.assertNotEqual(workspaces[0], workspaces[1])
+
+    def test_curl_preserves_windows_paths_and_rejects_token_reflections(self):
+        self.proxies.return_value = {"https": "https://proxy.example:8080"}
+        variables = ("SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "PROGRAMDATA", "LOCALAPPDATA",
+                     "APPDATA", "USERPROFILE", "HOME", "ALLUSERSPROFILE", "TEMP", "TMP", "TMPDIR")
+        values = {name: str(ROOT / "out" / name.lower()) for name in variables}
+        responses = [self.curl_version(), subprocess.CompletedProcess(["curl"], 0, b"{}\n200", b"")]
+        with mock.patch.dict(foundry.sys.modules, {"requests": None}), \
+             mock.patch.dict(foundry.os.environ, values), \
+             mock.patch.object(foundry.shutil, "which", return_value="C:\\tools\\curl.exe"), \
+             mock.patch.object(foundry.subprocess, "run", side_effect=responses) as run:
+            self.assertEqual(self.request(), b"{}")
+        for call in run.call_args_list:
+            for name, value in values.items():
+                self.assertEqual(call.kwargs["env"][name], value)
+        for name in variables:
+            with self.subTest(variable=name), mock.patch.dict(foundry.sys.modules, {"requests": None}), \
+                 mock.patch.dict(foundry.os.environ, {name: ARM_SECRET}, clear=True), \
+                 mock.patch.object(foundry.shutil, "which", return_value="C:\\tools\\curl.exe"), \
+                 mock.patch.object(foundry.subprocess, "run") as run:
+                with self.assertRaises(foundry.FoundryError) as error:
+                    self.request()
+                self.assertNotIn(ARM_SECRET, str(error.exception))
+                run.assert_not_called()
+
+    def test_curl_workspace_errors_are_safe_and_stop_requests(self):
+        self.proxies.return_value = {"https": "https://proxy.example:8080"}
+        for workspace in (OSError(ARM_SECRET), mock.MagicMock()):
+            if not isinstance(workspace, Exception):
+                workspace.__enter__.return_value = ARM_SECRET
+            with self.subTest(workspace=type(workspace).__name__), \
+                 mock.patch.dict(foundry.sys.modules, {"requests": None}), \
+                 mock.patch.object(foundry.shutil, "which", return_value="C:\\tools\\curl.exe"), \
+                 mock.patch.object(foundry.tempfile, "TemporaryDirectory",
+                                   side_effect=workspace if isinstance(workspace, Exception) else None,
+                                   return_value=workspace), \
+                 mock.patch.object(foundry.subprocess, "run") as run:
+                with self.assertRaises(foundry.FoundryError) as error:
+                    self.request()
+                self.assertNotIn(ARM_SECRET, str(error.exception))
+                run.assert_not_called()
+
+    def test_curl_workspace_cleanup_failure_is_not_reported_as_success(self):
+        self.proxies.return_value = {"https": "https://proxy.example:8080"}
+        workspace = mock.MagicMock()
+        workspace.__enter__.return_value = str(ROOT / "out" / "mock-curl-workspace")
+        workspace.__exit__.side_effect = OSError(ARM_SECRET)
+        responses = [self.curl_version(), subprocess.CompletedProcess(["curl"], 0, b"{}\n200", b"")]
+        with mock.patch.dict(foundry.sys.modules, {"requests": None}), \
+             mock.patch.object(foundry.shutil, "which", return_value="C:\\tools\\curl.exe"), \
+             mock.patch.object(foundry.tempfile, "TemporaryDirectory", return_value=workspace), \
+             mock.patch.object(foundry.subprocess, "run", side_effect=responses):
+            with self.assertRaises(foundry.FoundryError) as error:
+                self.request()
+        self.assertNotIn(ARM_SECRET, str(error.exception))
+        workspace.__exit__.assert_called_once()
+
+    def test_missing_socks_module_falls_back_without_using_requests(self):
+        self.proxies.return_value = {"https": "socks5://proxy.example:8080"}
+        library, session, _ = self.fake_requests()
+        responses = [self.curl_version(), subprocess.CompletedProcess(["curl"], 0, b"{}\n200", b"")]
+        with mock.patch.dict(foundry.sys.modules, {"requests": library, "socks": None}), \
+             mock.patch.object(foundry.shutil, "which", return_value="C:\\tools\\curl.exe"), \
+             mock.patch.object(foundry.subprocess, "run", side_effect=responses):
+            self.assertEqual(self.request(), b"{}")
+        session.get.assert_not_called()
+
+    def test_curl_config_escapes_proxy_values_without_creating_options(self):
+        proxy = 'https://user:pass"\\segment@proxy.example:8443'
+        self.proxies.return_value = {"https": proxy}
+        responses = [self.curl_version(), subprocess.CompletedProcess(["curl"], 0, b"{}\n200", b"")]
+        with mock.patch.dict(foundry.sys.modules, {"requests": None}), \
+             mock.patch.object(foundry.shutil, "which", return_value="C:\\tools\\curl.exe"), \
+             mock.patch.object(foundry.subprocess, "run", side_effect=responses) as run:
+            self.assertEqual(self.request(), b"{}")
+        lines = run.call_args.kwargs["input"].decode().splitlines()
+        self.assertIn('proxy = "https://user:pass\\"\\\\segment@proxy.example:8443"', lines)
+        self.assertEqual(len(lines), 3)
+
+    def test_curl_refuses_unsafe_or_unsupported_configuration_before_sending_token(self):
+        cases = (
+            (b"curl 7.41.0\nProtocols: https\nFeatures: SSL HTTPS-proxy\n", "old"),
+            (b"curl 8.21.0\nProtocols: http\nFeatures: SSL HTTPS-proxy\n", "no HTTPS"),
+            (b"curl 8.21.0\nProtocols: https\nFeatures: SSL\n", "no HTTPS proxy"),
+            (b"not curl", "invalid version"),
+        )
+        self.proxies.return_value = {"https": "https://proxy.example:8080"}
+        for version, label in cases:
+            with self.subTest(reason=label), mock.patch.dict(foundry.sys.modules, {"requests": None}), \
+                 mock.patch.object(foundry.shutil, "which", return_value="C:\\tools\\curl.exe"), \
+                 mock.patch.object(foundry.subprocess, "run", return_value=subprocess.CompletedProcess(
+                     ["curl"], 0, version, ARM_SECRET.encode()
+                 )) as run:
+                with self.assertRaises(foundry.FoundryError) as error:
+                    self.request()
+                self.assertNotIn(ARM_SECRET, str(error.exception))
+                run.assert_called_once()
+                self.assertNotIn("input", run.call_args.kwargs)
+
+    def test_curl_rejects_token_in_ca_path_or_proxy_before_starting(self):
+        cases = (
+            ({"https": "https://proxy.example:8080"}, {"REQUESTS_CA_BUNDLE": ARM_SECRET + ".pem"}),
+            ({"https": "https://user:" + ARM_SECRET + "@proxy.example"}, {}),
+            ({"https": "https://proxy.example:8080"}, {"PATH": ARM_SECRET}),
+            ({"https": "https://proxy.example:8080\nheader = injected"}, {}),
+        )
+        for proxies, environment in cases:
+            with self.subTest(proxies=proxies), mock.patch.dict(foundry.sys.modules, {"requests": None}), \
+                 mock.patch.dict(foundry.os.environ, environment, clear=True), \
+                 mock.patch.object(foundry.shutil, "which", return_value="C:\\tools\\curl.exe"), \
+                 mock.patch.object(foundry.subprocess, "run") as run:
+                self.proxies.return_value = proxies
+                with self.assertRaises(foundry.FoundryError) as error:
+                    self.request()
+                self.assertNotIn(ARM_SECRET, str(error.exception))
+                run.assert_not_called()
+
+    def test_curl_rejects_ca_directories_instead_of_ignoring_trust(self):
+        self.proxies.return_value = {"https": "https://proxy.example:8080"}
+        with mock.patch.dict(foundry.sys.modules, {"requests": None}), \
+             mock.patch.dict(foundry.os.environ, {"REQUESTS_CA_BUNDLE": "ca-directory"}), \
+             mock.patch.object(foundry.os.path, "isdir", return_value=True), \
+             mock.patch.object(foundry.shutil, "which", return_value="C:\\tools\\curl.exe"), \
+             mock.patch.object(foundry.subprocess, "run") as run:
+            with self.assertRaises(foundry.FoundryError) as error:
+                self.request()
+        self.assertIn("directory", str(error.exception).lower())
+        run.assert_not_called()
+
+    def test_curl_rejects_token_introduced_by_resolving_relative_ca_path(self):
+        self.proxies.return_value = {"https": "https://proxy.example:8080"}
+        with mock.patch.dict(foundry.sys.modules, {"requests": None}), \
+             mock.patch.dict(foundry.os.environ, {"REQUESTS_CA_BUNDLE": "ca.pem"}), \
+             mock.patch.object(foundry.os.path, "abspath", return_value=ARM_SECRET + "\\ca.pem"), \
+             mock.patch.object(foundry.subprocess, "run") as run:
+            with self.assertRaises(foundry.FoundryError) as error:
+                self.request()
+        self.assertNotIn(ARM_SECRET, str(error.exception))
+        run.assert_not_called()
+
+    def test_curl_rejects_token_matching_its_static_version_arguments(self):
+        self.proxies.return_value = {"https": "https://proxy.example:8080"}
+        with mock.patch.dict(foundry.sys.modules, {"requests": None}), \
+             mock.patch.object(foundry.shutil, "which", return_value="C:\\tools\\curl.exe"), \
+             mock.patch.object(foundry.subprocess, "run") as run:
+            with self.assertRaises(foundry.FoundryError):
+                foundry.arm_request(self.url, "--disable", "Management read failed.")
+        run.assert_not_called()
+
+    @unittest.skipUnless(os.name == "nt", "Windows batch-file handling only")
+    def test_curl_refuses_windows_batch_wrappers(self):
+        self.proxies.return_value = {"https": "https://proxy.example:8080"}
+        with mock.patch.dict(foundry.sys.modules, {"requests": None}), \
+             mock.patch.object(foundry.shutil, "which", return_value="C:\\tools\\curl.cmd"), \
+             mock.patch.object(foundry.subprocess, "run") as run:
+            with self.assertRaises(foundry.FoundryError):
+                self.request()
+        run.assert_not_called()
+
+    def test_curl_redirects_failures_and_malformed_status_are_sanitized(self):
+        self.proxies.return_value = {"https": "https://proxy.example:8080"}
+        results = tuple(
+            subprocess.CompletedProcess(["curl"], 0, ARM_SECRET.encode() + f"\n{status}".encode(), ARM_SECRET.encode())
+            for status in (301, 302, 303, 307, 308, 401, 403, 500)
+        ) + (
+            subprocess.CompletedProcess(["curl"], 0, ARM_SECRET.encode() + b"\nXYZ", ARM_SECRET.encode()),
+            subprocess.CompletedProcess(["curl"], 7, ARM_SECRET.encode(), ARM_SECRET.encode()),
+            subprocess.TimeoutExpired(["curl"], 95, output=ARM_SECRET, stderr=ARM_SECRET),
+        )
+        for response in results:
+            with self.subTest(response=type(response).__name__), \
+                 mock.patch.dict(foundry.sys.modules, {"requests": None}), \
+                 mock.patch.object(foundry.shutil, "which", return_value="C:\\tools\\curl.exe"), \
+                 mock.patch.object(foundry.subprocess, "run", side_effect=[self.curl_version(), response]) as run:
+                with self.assertRaises(foundry.FoundryError) as error:
+                    self.request()
+                self.assertNotIn(ARM_SECRET, str(error.exception))
+                self.assertEqual(run.call_count, 2)
+                if (isinstance(response, subprocess.CompletedProcess)
+                        and response.stdout[-3:].isdigit() and 300 <= int(response.stdout[-3:]) < 400):
+                    self.assertIn("redirect", str(error.exception).lower())
+
+    def test_curl_management_body_is_checked_for_reflected_token(self):
+        self.proxies.return_value = {"https": "socks5://proxy.example:8080"}
+        response = subprocess.CompletedProcess(["curl"], 0, arm_json(account()).replace(
+            b"eastus2", ARM_SECRET.encode()
+        ) + b"\n200", b"")
+        with mock.patch.dict(foundry.sys.modules, {"requests": None}), \
+             mock.patch.object(foundry.shutil, "which", return_value="C:\\tools\\curl.exe"), \
+             mock.patch.object(foundry.subprocess, "run", side_effect=[self.curl_version(), response]):
+            with self.assertRaises(foundry.FoundryError) as error:
+                foundry.arm_get(ACCOUNT, ARM_SECRET, "Management read failed.")
+        self.assertNotIn(ARM_SECRET, str(error.exception))
+        self.assertIn("credential", str(error.exception).lower())
 
     def test_https_proxy_refuses_redirect_and_sanitizes_errors(self):
         self.proxies.return_value = {"https": "https://proxy.example:8080"}
