@@ -19,6 +19,7 @@ Use only what your selected route needs. Onboarding discovery is read-only. Miss
 | Local Kokoro narration | Compatible 64-bit Python, `kokoro-onnx`, ONNX Runtime CPU support, the model and matching shared voice bank. The documented recipe uses Python 3.13 in a private environment. Initial downloads need network access and consent; no Azure account, CLI login, or GPU is required. |
 | Foundry through the bundled helper | Python 3.10+, an accessible Azure subscription/account and compatible TTS deployment, plus either Azure CLI with `az login` using the intended Microsoft Entra identity and account-scoped inference permission (the default), or, if you specify key authentication and the account allows it, an API key in an environment variable. No Python packages, local voice weights, GitHub CLI, Bicep, or `azd` are needed. See [install and sign in](../providers/foundry.md#install-and-sign-in). |
 | Foundry through another authenticated host tool | A working Azure connection (Entra recommended) and a tool that can export the exact speech take. An authenticated Azure MCP connection may provide read-only checks; it does not authorize provisioning. Verify speech export separately. The CLI helper still requires Azure CLI for Entra even if MCP is signed in. |
+| Azure Speech (MAI-Voice or Dragon HD) | An existing supported Speech resource/endpoint in the intended subscription and region, correct Entra identity and inference access, and a compatible Speech SDK or authorized connector. Confirm the exact model and voice on that API. See the [Azure Speech route](../.github/skills/make-video/references/voice.md#azure-speech-mai-voice-and-dragon-hd). |
 
 Azure CLI, Bicep, and `azd` are different tools. This workflow uses `az` for the local Azure route; it does not require infrastructure templates or an agent-hosting project. Python is required by the bundled helpers, not by the skill's instructions on every host.
 
@@ -26,14 +27,15 @@ Hosted workers cannot borrow your laptop's `az login` session. Use an explicitly
 
 ## What onboarding checks
 
-`/make-video onboarding` inspects the workspace that will render the video. Choose a local voice, a remote provider, or skip speech setup. A first guided video offers onboarding when a reusable choice is needed; **Just this video** leaves no saved preference. URL-only YOLO doesn't interrupt for onboarding.
+`/make-video onboarding` inspects the workspace that will render the video. All first-time production requests, including bare-URL YOLO and natural-language requests, pause for the same choices. Choose local or remote narration, or supply a permitted recording. **Use this time only** leaves no saved preferences; skipping setup blocks production. A defaults-only edit is not onboarding.
 
 In a hosted chat or on a cloud worker, onboarding checks that session, not your personal computer. Attach assets in chat or include them in the task repository, and request a download rather than a worker-local path. For operating systems, render results, and what was not verified, see [environment test details](testing.md).
 
 | Narration route | Setup and verification |
 | --- | --- |
 | Local Kokoro | Requires a compatible runtime, model, and shared voice bank. The agent reports missing components and hands any approved setup to the operator. The five-second proof tests synthesis and encoding. See the [local setup and model checksums](../examples/voices/README.md). |
-| Microsoft Foundry | Checks the cached Entra context through Azure CLI, or the API-key variable if you specified key authentication. The helper can read the selected account and deployment, but does not prove quota, network reachability or inference permission. Provisioning and billed synthesis need separate permission. See the [Foundry setup guide](../providers/foundry.md). |
+| Azure OpenAI speech | Verifies the intended Entra context or explicit key-auth configuration, and checks the selected account and deployment. Read-only discovery is not proof of inference. See the [Foundry setup guide](../providers/foundry.md). |
+| Azure Speech | Checks Speech SDK/connector, existing endpoint, role, resource region and exact model/voice. A playground or an OpenAI deployment listing does not prove programmatic speech export. |
 | Existing recording or host speech | Supply a permitted audio file or use a tool that exports speech. Chat read-aloud alone isn't renderable audio. |
 
 `/make-video voices` browses the selected provider. Use `voices more` for its wider catalog or `voices Heart` for a named voice. The [voice guide](../.github/skills/make-video/references/voice.md) includes six Azure Speech Dragon HD examples; those IDs aren't interchangeable with `gpt-4o-mini-tts` voices. A preview is not proof of installation or availability.
@@ -46,7 +48,7 @@ Say **"Use Make Video onboarding with Microsoft Foundry. Tell me what setup is n
 
 For provider setup alone, use **`/make-video foundry`** or **"Set up Foundry for narration."** The video agent presents the separate operator handoff and returns to the checkpoint after setup; onboarding adds workspace readiness and a separately authorized proof.
 
-The agent checks existing accessible targets and asks one unanswered question at a time: tenant/subscription, account, calling identity and spend limit. If setup is missing, it presents the exact scope, resources or roles, tags and expected cost for the operator. Consent to setup, the sample text and a full take remain separate. It discovers available endpoints and IDs after operator sign-in rather than asking you to know deployment syntax.
+The agent checks existing accessible targets and asks one unanswered question at a time: tenant/subscription, account, calling identity and spend limit. It confirms the intended subscription rather than assuming your CLI default. Use the Azure Speech path for MAI-Voice and Dragon HD; the next two paragraphs describe the Azure OpenAI deployment path only. If setup is missing, the agent presents the exact scope, resources or roles, tags and expected cost for the operator. Consent to setup, the sample text and a full take remain separate.
 
 Regardless of the caller's privileges, onboarding does not create resources or assign roles; the authorized operator receives the precise requested change. Creating a deployment and using it are separate permissions: the caller needs `Cognitive Services OpenAI User` at the account, while provisioning needs resource-management permission. Signing into Azure or GitHub does not grant these roles.
 

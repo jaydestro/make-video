@@ -72,11 +72,11 @@ Save a numbered shortlist in the private project with each clip's path, plain-la
 
 ## YOLO: one URL, then take over
 
-If the user chose YOLO without providing a source, ask once: **“What public article should I turn into a video? Paste its HTTPS URL and, if you like, add details such as who it’s for, the length, or anything to emphasize.”** A URL alone accepts the defaults. If the choice already includes a valid URL, skip this question. Never require a separate reply about optional details.
+After the [first-use gate](readiness.md) and job-specific readiness checks, if the user chose YOLO without providing a source, ask once: **“What public article should I turn into a video? Paste its HTTPS URL and, if you like, add details such as who it’s for, the length, or anything to emphasize.”** A URL alone accepts the creative defaults. If the request already includes a valid URL, skip this question. Never require a separate reply about optional details.
 
 YOLO delegates creative choices, not setup or spending permission; it does not skip art direction. Apply the [viewer test](visuals.md#viewer-test-before-the-full-render) to the source before locking the plan. A tutorial is a story structure, not a visual template.
 
-For a **new standalone job**, validate the URL and proceed directly to production. For each choice use the explicit request first, then a saved workspace preference, then the defaults below. A naming instruction, an inline option, or an omitted field is not a request for setup. Do not ask the user to confirm defaults.
+Once onboarding and prerequisites are satisfied, validate the URL and proceed directly to production. For each choice use the explicit request first, then a saved workspace preference, then the creative defaults below. A naming instruction, an inline option, or an omitted field is not a request to reopen setup.
 
 | Quick setup field | Choices and default |
 | --- | --- |
@@ -87,7 +87,7 @@ For a **new standalone job**, validate the URL and proceed directly to productio
 | Language | English narration and English captions by default. A caption-language override changes subtitles, not speech. |
 | Call to action (optional) | "What should viewers do next? Add an action, a link, or both." Blank or "none" means no CTA. |
 
-Only if the user explicitly asks to choose settings first (for example, `show setup`), present one short form or ask for one reply. Prefill resolved choices and never ask twice. Otherwise `yolo <URL>` and `yolo <URL> use defaults` behave identically. Record the resolved choices and their sources in the brief without waiting for a reply.
+After onboarding, only show a per-video settings form if explicitly requested (for example, `show setup`). Prefill resolved choices and never ask twice. `yolo <URL>` and `yolo <URL> use defaults` both require onboarding on first use. Record the resolved choices and their sources in the brief. A creative default is not permission to send text or spend money.
 
 **After setup, do not interview, solicit creative approvals, or wait for another reply.** Don't publish or upload the result.
 

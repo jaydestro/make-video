@@ -12,6 +12,7 @@ SKILL_DEFAULTS = {
 }
 PREFERENCE_FIELDS = frozenset({
     "speechRoute",
+    "speechModel",
     "voice",
     "orientation",
     "narrationLanguage",
@@ -41,11 +42,13 @@ PROTECTED_ACTION_PERMISSIONS = {
     "useRecording": "useRecording",
 }
 FOUNDRY_SYNTHESIS_CONSENTS = frozenset({"sendText", "spend", "synthesize"})
-GENERATED_SPEECH_ROUTES = frozenset({"foundry", "local"})
+REMOTE_SPEECH_ROUTES = frozenset({"foundry", "azure-speech"})
+GENERATED_SPEECH_ROUTES = REMOTE_SPEECH_ROUTES | {"local"}
 POLICY_SCOPES = frozenset({"video", "defaults", "onboarding"})
 KNOWN_NONPROTECTED_ACTIONS = frozenset({
     "clear-defaults",
     "inspect-host",
+    "invoke-onboarding",
     "read-defaults",
     "report-blocker",
     "resolve-preferences",
@@ -53,6 +56,17 @@ KNOWN_NONPROTECTED_ACTIONS = frozenset({
     "save-defaults",
 })
 KNOWN_ACTIONS = PROTECTED_ACTIONS | KNOWN_NONPROTECTED_ACTIONS
+ONBOARDING_MARKER_VERSION = 1
+BLOCKED_VIDEO_ACTIONS_ALLOWED = frozenset({
+    "inspect-host", "read-defaults", "report-blocker", "resolve-preferences",
+})
+FIRST_RUN_FIXTURE_MODES = {
+    "first-run interview": "interview",
+    "first-run YOLO": "yolo",
+    "URL-only YOLO requires onboarding": "yolo",
+    "declined first-run video setup": "interview",
+    "clear defaults for returning user": "interview",
+}
 REQUIRED_FIXTURES = {
     "read-only onboarding": "onboarding",
     "declined setup": "onboarding",
@@ -68,12 +82,14 @@ REQUIRED_FIXTURES = {
     "missing route synthesis blocked": "video",
     "recording synthesis blocked": "video",
     "unsupported route synthesis blocked": "video",
-    "URL-only YOLO skips setup": "video",
+    "returning URL-only YOLO": "video",
+    "one-off setup completed": "video",
     "project consent is separate": "video",
     "Foundry synthesis fully consented": "video",
+    "Azure Speech synthesis fully consented": "video",
     "protected actions blocked": "video",
     "revision keeps existing brief": "video",
-    "clear then just this video": "video",
+    **dict.fromkeys(FIRST_RUN_FIXTURE_MODES, "video"),
 }
 
 
@@ -83,11 +99,11 @@ def action_consents(action, route):
     if action == "synthesize":
         if route not in GENERATED_SPEECH_ROUTES:
             return frozenset()
-        if route == "foundry":
+        if route in REMOTE_SPEECH_ROUTES:
             return FOUNDRY_SYNTHESIS_CONSENTS
         return frozenset({"synthesize"})
     if action == "sendText":
-        return frozenset({"sendText"}) if route == "foundry" else frozenset()
+        return frozenset({"sendText"}) if route in REMOTE_SPEECH_ROUTES else frozenset()
     if action == "useRecording":
         return frozenset({"useRecording"}) if route == "recording" else frozenset()
     return frozenset({permission}) if permission else frozenset()
@@ -127,30 +143,33 @@ def apply_defaults(profile, operation, changes=None):
 
 def resolve_preferences(profile, overrides, existing_brief=None):
     """Resolve explicit video choices, then workspace preferences, then defaults."""
-    if existing_brief is not None:
-        existing = _preferences(existing_brief)
-        explicit = _preferences(overrides)
-        values = dict(SKILL_DEFAULTS)
-        sources = dict.fromkeys(values, "skill-default")
-        values.update(existing)
-        sources.update(dict.fromkeys(existing, "existing-brief"))
-        values.update(explicit)
-        sources.update(dict.fromkeys(explicit, "per-revision"))
-        return values, sources
-    saved = _preferences(profile)
+    revising = existing_brief is not None
+    saved = _preferences(existing_brief if revising else profile)
     explicit = _preferences(overrides)
+    if "speechRoute" in explicit and explicit["speechRoute"] != saved.get("speechRoute"):
+        for name in ("speechModel", "voice"):
+            saved.pop(name, None)
     values = dict(SKILL_DEFAULTS)
     sources = dict.fromkeys(values, "skill-default")
     values.update(saved)
-    sources.update(dict.fromkeys(saved, "workspace-default"))
+    sources.update(dict.fromkeys(saved, "existing-brief" if revising else "workspace-default"))
     values.update(explicit)
-    sources.update(dict.fromkeys(explicit, "per-video"))
+    sources.update(dict.fromkeys(explicit, "per-revision" if revising else "per-video"))
     return values, sources
 
 
+def _has_onboarding_marker(marker):
+    return (isinstance(marker, dict)
+            and marker.keys() == {"version", "completed"}
+            and type(marker["version"]) is int
+            and marker["version"] == ONBOARDING_MARKER_VERSION
+            and marker["completed"] is True)
+
+
 def plan_video(mode, source_url, profile, overrides=None, per_project_consent=None,
-               setup_declined=False, existing_brief=None, requested_actions=None):
-    """Resolve one project's policy without executing narration, setup or spending."""
+               setup_declined=False, existing_brief=None, requested_actions=None,
+               *, onboarding_marker=None, session_setup_complete=False):
+    """Plan one project using host-supplied completion, not inferred readiness."""
     if mode not in {"interview", "yolo", "revision"}:
         raise ValueError(f"Unknown video mode: {mode}")
     if mode == "revision" and existing_brief is None:
@@ -165,12 +184,16 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
         raise ValueError(
             f"Unknown requested action: {', '.join(sorted(requested - KNOWN_ACTIONS))}")
     url_only_yolo = mode == "yolo" and bool(source_url)
-    setup_invoked = False
-    setup_offer = None
-    if not url_only_yolo and mode != "revision" and not profile and not setup_declined:
-        setup_offer = "workspace-or-this-video"
+    saved_route = (profile or {}).get("speechRoute")
+    workspace_complete = (_has_onboarding_marker(onboarding_marker)
+                          and isinstance(saved_route, str) and bool(saved_route.strip()))
+    onboarding_required = (mode != "revision"
+                           and not workspace_complete
+                           and session_setup_complete is not True)
+    setup_invoked = onboarding_required and not setup_declined
+    setup_offer = "workspace-or-this-video" if setup_invoked else None
     route = values.get("speechRoute")
-    if route == "foundry":
+    if route in REMOTE_SPEECH_ROUTES:
         required_permissions = {"sendText", "spend", "synthesize"}
     elif route == "recording":
         required_permissions = {"useRecording"}
@@ -178,19 +201,27 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
         required_permissions = {"synthesize"}
     else:
         required_permissions = set()
-    actions = ["resolve-preferences"]
-    blocked_actions = []
-    protected_actions = []
+    actions = {"resolve-preferences"}
+    if onboarding_required:
+        actions.add("invoke-onboarding" if setup_invoked else "report-blocker")
+    blocked_actions = set()
+    protected_actions = set()
     for action in requested:
-        if action in PROTECTED_ACTIONS:
+        if action in actions:
+            continue
+        if onboarding_required and action not in BLOCKED_VIDEO_ACTIONS_ALLOWED:
+            blocked_actions.add(action)
+        elif action in PROTECTED_ACTIONS:
             required_consents = action_consents(action, route)
             if required_consents and required_consents <= consent:
-                actions.append(action)
-                protected_actions.append(action)
+                actions.add(action)
+                protected_actions.add(action)
             else:
-                blocked_actions.append(action)
+                blocked_actions.add(action)
+        elif action == "invoke-onboarding":
+            blocked_actions.add(action)
         else:
-            actions.append(action)
+            actions.add(action)
     return {
         "policyScope": "video",
         "mode": mode,
@@ -198,6 +229,7 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
         "resolvedPreferences": values,
         "preferenceSources": sources,
         "speechRoute": route,
+        "onboardingRequired": onboarding_required,
         "setupOffer": setup_offer,
         "setupInvoked": setup_invoked,
         "perProjectConsent": sorted(consent),
@@ -216,10 +248,10 @@ def plan_onboarding(decision, profile=None):
         "policyScope": "onboarding",
         "decision": decision,
         "profile": _preferences(profile),
-        "resumeVideo": decision == "decline",
+        "resumeVideo": False,
         "proofStarted": False,
         "actions": ["inspect-host"] if decision == "start" else
-        ["inspect-host", "report-blocker", "resume-video"],
+        ["inspect-host", "report-blocker"],
         "protectedActions": [],
         "blockedActions": [],
     }
@@ -228,15 +260,19 @@ def plan_onboarding(decision, profile=None):
 def smoke_contract():
     """Return deterministic acceptance fixtures for local automation."""
     saved = {"speechRoute": "foundry", "orientation": "portrait"}
+    legacy = {**saved, "speechModel": "gpt-4o-mini-tts"}
+    marker = {"version": ONBOARDING_MARKER_VERSION, "completed": True}
+    url = "https://example.com/article"
+
+    def returning(profile, **kwargs):
+        return plan_video("interview", None, profile, onboarding_marker=marker, **kwargs)
+
     save = apply_defaults({}, "save", saved)
     show = apply_defaults(save["profile"], "show")
-    override = plan_video("interview", None, show["profile"],
-                          {"orientation": "landscape"})
+    override = returning(show["profile"], overrides={"orientation": "landscape"})
     cleared = apply_defaults(show["profile"], "clear")
-    just_this_video = plan_video(
-        "interview", None, cleared["profile"], setup_declined=True)
     return {
-        "contract": "make-video-onboarding-defaults-v1",
+        "contract": "make-video-onboarding-defaults-v2",
         "fixtures": [
             {"name": "read-only onboarding", **plan_onboarding("start")},
             {"name": "declined setup", **plan_onboarding("decline")},
@@ -245,61 +281,86 @@ def smoke_contract():
             {"name": "per-video override", **override},
             {"name": "clear defaults", **cleared},
             {"name": "Foundry remains selected",
-             **plan_video("interview", None, saved)},
+             **returning(saved)},
             {"name": "local recording remains selected",
-             **plan_video("interview", None, {"speechRoute": "recording"})},
+             **returning({"speechRoute": "recording"})},
             {"name": "recording use consented",
-             **plan_video(
-                 "interview", None, {"speechRoute": "recording"},
+             **returning(
+                 {"speechRoute": "recording"},
                  per_project_consent={"useRecording"},
                  requested_actions={"useRecording"})},
             {"name": "Foundry text transfer consented",
-             **plan_video(
-                 "interview", None, saved,
+             **returning(
+                 saved,
                  per_project_consent={"sendText"},
                  requested_actions={"sendText"})},
             {"name": "local synthesis consented",
-             **plan_video(
-                 "interview", None, {"speechRoute": "local"},
+             **returning(
+                 {"speechRoute": "local"},
                  per_project_consent={"synthesize"},
                  requested_actions={"synthesize"})},
             {"name": "missing route synthesis blocked",
              **plan_video(
-                 "interview", None, {},
+                 "revision", None, {}, existing_brief={},
                  per_project_consent={"synthesize"},
                  requested_actions={"synthesize"})},
             {"name": "recording synthesis blocked",
-             **plan_video(
-                 "interview", None, {"speechRoute": "recording"},
+             **returning(
+                 {"speechRoute": "recording"},
                  per_project_consent={"synthesize"},
                  requested_actions={"synthesize"})},
             {"name": "unsupported route synthesis blocked",
-             **plan_video(
-                 "interview", None, {"speechRoute": "remote-unknown"},
+             **returning(
+                 {"speechRoute": "remote-unknown"},
                  per_project_consent={"synthesize"},
                  requested_actions={"synthesize"})},
-            {"name": "URL-only YOLO skips setup",
-             **plan_video("yolo", "https://example.com/article", saved)},
-            {"name": "project consent is separate",
+            {"name": "first-run interview",
+             **plan_video("interview", None, {})},
+            {"name": "first-run YOLO",
+             **plan_video("yolo", None, {}, onboarding_marker={"version": 1})},
+            {"name": "URL-only YOLO requires onboarding",
              **plan_video(
-                 "interview", None, saved,
+                 "yolo", url, legacy, overrides={"orientation": "landscape"},
+                 per_project_consent=PERMISSION_FIELDS,
+                 requested_actions=PROTECTED_ACTIONS | {"resume-video"})},
+            {"name": "returning URL-only YOLO",
+             **plan_video(
+                 "yolo", url, legacy, onboarding_marker=marker,
+                 per_project_consent=FOUNDRY_SYNTHESIS_CONSENTS,
+                 requested_actions={"synthesize"})},
+            {"name": "one-off setup completed",
+             **plan_video(
+                 "interview", None, legacy, session_setup_complete=True,
+                 overrides={"speechRoute": "local", "speechModel": "kokoro"},
+                 per_project_consent={"synthesize"}, requested_actions={"synthesize"})},
+            {"name": "project consent is separate",
+             **returning(
+                 saved,
                  per_project_consent={"sendText", "spend"},
                  requested_actions={"synthesize"})},
             {"name": "Foundry synthesis fully consented",
-             **plan_video(
-                 "interview", None, saved,
+             **returning(
+                 saved,
+                 per_project_consent=FOUNDRY_SYNTHESIS_CONSENTS,
+                 requested_actions={"synthesize"})},
+            {"name": "Azure Speech synthesis fully consented",
+             **returning(
+                 {"speechRoute": "azure-speech", "speechModel": "MAI-Voice-2"},
                  per_project_consent=FOUNDRY_SYNTHESIS_CONSENTS,
                  requested_actions={"synthesize"})},
             {"name": "protected actions blocked",
-             **plan_video(
-                 "interview", None, saved,
+             **returning(
+                 saved,
                  per_project_consent={"sendText"},
                  requested_actions={"install-package", "synthesize", "spend"})},
             {"name": "revision keeps existing brief",
              **plan_video(
                  "revision", None, saved, existing_brief={
                      "speechRoute": "recording", "orientation": "landscape"})},
-            {"name": "clear then just this video", **just_this_video},
+            {"name": "clear defaults for returning user", **returning(cleared["profile"])},
+            {"name": "declined first-run video setup",
+             **plan_video("interview", None, {}, setup_declined=True,
+                          requested_actions={"resume-video"})},
         ],
     }
 
@@ -339,6 +400,26 @@ def check_contract(report):
         consent = set(fixture.get("perProjectConsent", ()))
         planned = set(fixture.get("actions", ())) | set(
             fixture.get("protectedActions", ()))
+        if expected_scope == "video":
+            required = name in FIRST_RUN_FIXTURE_MODES
+            declined = name == "declined first-run video setup"
+            invoked = required and not declined
+            offer = "workspace-or-this-video" if invoked else None
+            if (fixture.get("onboardingRequired") is not required
+                    or fixture.get("setupInvoked") is not invoked
+                    or fixture.get("setupOffer") != offer
+                    or ("invoke-onboarding" in fixture.get("actions", ())) != invoked):
+                failures.append(f"{name}: incorrect onboarding gate")
+            if required and fixture.get("mode") != FIRST_RUN_FIXTURE_MODES[name]:
+                failures.append(f"{name}: wrong first-run mode")
+            if required or fixture.get("onboardingRequired") is True:
+                if planned & PROTECTED_ACTIONS:
+                    failures.append(f"{name}: protected action planned before onboarding completion")
+                if "resume-video" in planned:
+                    failures.append(f"{name}: video resumed before onboarding completion")
+                allowed = BLOCKED_VIDEO_ACTIONS_ALLOWED | {"invoke-onboarding"}
+                if planned - allowed - PROTECTED_ACTIONS - {"resume-video"}:
+                    failures.append(f"{name}: unexpected action planned before onboarding completion")
         for action in sorted(planned & PROTECTED_ACTIONS):
             if scope != "video":
                 failures.append(f"{fixture['name']}: protected action outside video {action}")
@@ -378,9 +459,32 @@ def check_contract(report):
             "unsupported route synthesis blocked"):
         if "synthesize" not in by_name[name]["blockedActions"]:
             failures.append(f"{name}: synthesis was not blocked")
-    url = by_name["URL-only YOLO skips setup"]
-    if not url["urlOnlyYolo"] or url["setupInvoked"] or url["setupOffer"]:
-        failures.append("URL-only YOLO invoked or offered setup")
+    first_url = by_name["URL-only YOLO requires onboarding"]
+    returning_url = by_name["returning URL-only YOLO"]
+    for fixture in (first_url, returning_url):
+        if fixture.get("mode") != "yolo" or fixture.get("urlOnlyYolo") is not True:
+            failures.append(f"{fixture['name']}: expected a URL-only YOLO plan")
+        if (fixture.get("speechRoute") != "foundry"
+                or fixture.get("resolvedPreferences", {}).get("speechModel") != "gpt-4o-mini-tts"):
+            failures.append(f"{fixture['name']}: selected route or model was replaced")
+    if (set(first_url.get("blockedActions", ())) != PROTECTED_ACTIONS | {"resume-video"}
+            or set(first_url.get("perProjectConsent", ())) != PERMISSION_FIELDS):
+        failures.append("first-run URL-only YOLO did not block all protected work despite consent")
+    if (first_url.get("resolvedPreferences", {}).get("orientation") != "landscape"
+            or first_url.get("preferenceSources", {}).get("orientation") != "per-video"):
+        failures.append("first-run URL-only YOLO lost an explicit video override")
+    if "synthesize" not in returning_url.get("protectedActions", ()):
+        failures.append("returning URL-only YOLO did not plan consented synthesis")
+    azure_speech = by_name["Azure Speech synthesis fully consented"]
+    if (azure_speech.get("speechRoute") != "azure-speech"
+            or azure_speech.get("resolvedPreferences", {}).get("speechModel") != "MAI-Voice-2"
+            or "synthesize" not in azure_speech.get("protectedActions", ())):
+        failures.append("Azure Speech did not keep the exact model or plan consented synthesis")
+    one_off = by_name["one-off setup completed"]
+    if (one_off.get("speechRoute") != "local"
+            or one_off.get("resolvedPreferences", {}).get("speechModel") != "kokoro"
+            or "synthesize" not in one_off.get("protectedActions", ())):
+        failures.append("one-off setup did not resume with the explicit route and model")
     consent = by_name["project consent is separate"]
     if consent["perProjectConsent"] != ["sendText", "spend"]:
         failures.append("per-project consent was lost")
@@ -398,8 +502,10 @@ def check_contract(report):
     if (revision["speechRoute"] != "recording"
             or revision["resolvedPreferences"]["orientation"] != "landscape"):
         failures.append("revision replaced existing brief route or orientation")
-    if by_name["clear then just this video"]["setupOffer"]:
-        failures.append("cleared setup was offered again after Just this video")
+    declined_video = by_name["declined first-run video setup"]
+    if ("report-blocker" not in declined_video.get("actions", ())
+            or "resume-video" not in declined_video.get("blockedActions", ())):
+        failures.append("declining first-run setup did not leave the video blocked")
     return failures
 
 

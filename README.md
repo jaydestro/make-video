@@ -10,7 +10,7 @@ For a technical walkthrough, [watch Azure Cosmos DB with Python](examples/cosmos
 
 ## Install for your agent and onboard
 
-Install and activate the skill, then optionally run onboarding. Onboarding checks the environment where videos will be made, helps you choose narration, and makes a five-second proof once that route is authorized. Missing setup is a separate operator task. Find your agent below and follow its row from left to right. Already set up? [Make your first video](#make-your-first-video).
+Install and activate the skill, then **run onboarding before making your first video**. Follow your agent's row from left to right. If you start with YOLO, an interview, or a natural-language video request, the skill pauses for first-time onboarding and keeps your original request.
 
 | Agent | Install | Activate | Onboard |
 | --- | --- | --- | --- |
@@ -26,11 +26,11 @@ The `npx` installer needs Node.js/npm. In a clone of this repository, start Copi
 
 For hosted chats, attach source files in the chat. For hosted chats and cloud workers, request downloadable outputs rather than paths on the worker.
 
-Run onboarding where videos will be made. The agent checks what's installed and asks where narration should come from: **Local voice model**, a **Remote voice provider** such as billed Microsoft Foundry speech, or **Skip voice setup for now**. Discovery is read-only: the video agent does not install tools, sign in or provision resources. An authorized operator handles any missing setup separately; paid speech needs its own permission. Choose **Save for this workspace** to reuse preferences or **Use this time only** to leave them unsaved.
+Run onboarding where videos will be made. You need a source (public HTTPS URL, script or idea), writable space, a way to export narration, and an encoder. The skill doesn't install FFmpeg, Python, model weights or Azure tools. The agent checks for FFmpeg/ffprobe or a verified native encoder, then asks whether you want **local** or **remote** narration. Local Kokoro needs a compatible runtime, model and voice bank. You can also supply a recording you have permission to use. Deferring narration setup leaves a narrated video blocked.
 
-**For Foundry narration:** the agent uses an existing Microsoft Entra ID session by default. For Entra, the bundled helper needs Python 3.10+, Azure CLI and an existing compatible deployment. If setup is missing, the operator handles installation, authentication or provisioning separately; onboarding never performs those changes. API-key authentication is used only if you explicitly specify it and does not require Azure CLI; the agent never switches to it on its own. [Full requirements](docs/setup.md#requirements-by-route) · [Foundry setup](providers/foundry.md#install-and-sign-in).
+**For Azure narration:** the agent confirms the intended tenant/subscription, resource, region, caller access and exact model and voice. Azure OpenAI `gpt-4o-mini-tts` and Azure Speech (MAI-Voice, Dragon HD) use different APIs. Microsoft Entra ID is the default. The Azure OpenAI helper uses Python 3.10+ and Azure CLI for Entra; Azure Speech needs a compatible SDK or connector that can export speech. Discovery is read-only; an operator handles missing installs, sign-in or resources. Approve the greeting and paid full narration separately. [Full requirements](docs/setup.md#requirements-by-route).
 
-With narration authorized, the agent makes a five-second “Hello, world!” proof or reports what's missing. Hosted onboarding checks the hosted environment.
+The agent reports missing requirements before production or makes an authorized five-second “Hello, world!” proof. Choose **Save for this workspace** to reuse your defaults. For art direction, use a general-purpose model that can inspect images, not a coding-only model. GPT-6.2 Astra was used for [Moonshift v2](examples/moonshift/README.md); image generation, speech and encoding still depend on the host.
 
 ## Make your first video
 

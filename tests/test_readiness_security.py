@@ -218,13 +218,20 @@ class ReadinessSecurity(unittest.TestCase):
 
 
 class ReadinessOnboardingPolicy(unittest.TestCase):
-    def test_deterministic_smoke_contract_passes_without_protected_actions(self):
+    MARKER = {"version": 1, "completed": True}
+
+    def returning_video(self, profile, **kwargs):
+        return onboarding_policy.plan_video(
+            "interview", None, profile, onboarding_marker=self.MARKER, **kwargs)
+
+    def test_deterministic_smoke_contract_allows_only_authorized_protected_actions(self):
         report = onboarding_policy.smoke_contract()
         self.assertFalse(onboarding_policy.check_contract(report))
         for fixture in report["fixtures"]:
             with self.subTest(fixture=fixture["name"]):
                 if fixture["protectedActions"]:
                     self.assertEqual(fixture["policyScope"], "video")
+                    self.assertFalse(fixture["onboardingRequired"])
                     for action in fixture["protectedActions"]:
                         self.assertTrue(
                             onboarding_policy.action_consents(
@@ -240,10 +247,16 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
             "revision",
             None,
             {"speechRoute": "foundry", "orientation": "portrait"},
-            existing_brief={"speechRoute": "recording", "orientation": "landscape"},
+            existing_brief={"speechRoute": "recording", "orientation": "landscape",
+                            "speechModel": "original-model"},
+            per_project_consent={"useRecording"},
+            requested_actions={"useRecording"},
         )
+        self.assertFalse(plan["onboardingRequired"])
+        self.assertIn("useRecording", plan["protectedActions"])
         self.assertEqual(plan["speechRoute"], "recording")
         self.assertEqual(plan["resolvedPreferences"]["orientation"], "landscape")
+        self.assertEqual(plan["resolvedPreferences"]["speechModel"], "original-model")
         self.assertEqual(plan["preferenceSources"]["speechRoute"], "existing-brief")
         self.assertEqual(plan["preferenceSources"]["orientation"], "existing-brief")
 
@@ -337,9 +350,7 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         ))
 
     def test_protected_requests_are_blocked_without_matching_consent(self):
-        plan = onboarding_policy.plan_video(
-            "interview",
-            None,
+        plan = self.returning_video(
             {"speechRoute": "foundry"},
             per_project_consent={"sendText"},
             requested_actions={"install-package", "spend", "synthesize"},
@@ -351,26 +362,26 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         self.assertIn("synthesize", plan["permissionsRequired"])
 
     def test_send_text_and_recording_require_matching_route_consent(self):
-        foundry = onboarding_policy.plan_video(
-            "interview", None, {"speechRoute": "foundry"},
+        foundry = self.returning_video(
+            {"speechRoute": "foundry"},
             requested_actions={"sendText"},
         )
         self.assertIn("sendText", foundry["blockedActions"])
         self.assertNotIn("sendText", foundry["actions"])
-        foundry = onboarding_policy.plan_video(
-            "interview", None, {"speechRoute": "foundry"},
+        foundry = self.returning_video(
+            {"speechRoute": "foundry"},
             per_project_consent={"sendText"},
             requested_actions={"sendText"},
         )
         self.assertIn("sendText", foundry["actions"])
 
-        recording = onboarding_policy.plan_video(
-            "interview", None, {"speechRoute": "recording"},
+        recording = self.returning_video(
+            {"speechRoute": "recording"},
             requested_actions={"useRecording"},
         )
         self.assertIn("useRecording", recording["blockedActions"])
-        recording = onboarding_policy.plan_video(
-            "interview", None, {"speechRoute": "recording"},
+        recording = self.returning_video(
+            {"speechRoute": "recording"},
             per_project_consent={"useRecording"},
             requested_actions={"useRecording"},
         )
@@ -384,15 +395,15 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
             {"speechRoute": "remote-unknown"},
         ):
             with self.subTest(profile=profile):
-                plan = onboarding_policy.plan_video(
-                    "interview", None, profile,
+                plan = self.returning_video(
+                    profile,
                     per_project_consent=onboarding_policy.FOUNDRY_SYNTHESIS_CONSENTS,
                     requested_actions={"synthesize"},
                 )
                 self.assertIn("synthesize", plan["blockedActions"])
                 self.assertNotIn("synthesize", plan["actions"])
-        local = onboarding_policy.plan_video(
-            "interview", None, {"speechRoute": "local"},
+        local = self.returning_video(
+            {"speechRoute": "local"},
             per_project_consent={"synthesize"},
             requested_actions={"synthesize"},
         )
@@ -451,42 +462,141 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
                     onboarding_policy.apply_defaults(
                         {}, "save", {permission: True})
 
-    def test_decline_keeps_route_choice_but_requires_project_consent(self):
+    def test_decline_keeps_route_choice_and_does_not_clear_gate(self):
         declined = onboarding_policy.plan_onboarding("decline")
         self.assertFalse(declined["proofStarted"])
+        self.assertFalse(declined["resumeVideo"])
         self.assertFalse(set(declined["actions"]) &
                          onboarding_policy.PROTECTED_ACTIONS)
         for route in ("foundry", "recording"):
             with self.subTest(route=route):
                 plan = onboarding_policy.plan_video(
-                    "interview", None, {"speechRoute": route})
+                    "interview", None, {"speechRoute": route}, setup_declined=True,
+                    requested_actions={"resume-video"})
+                self.assertTrue(plan["onboardingRequired"])
+                self.assertIsNone(plan["setupOffer"])
+                self.assertEqual(plan["blockedActions"], ["resume-video"])
                 self.assertEqual(plan["speechRoute"], route)
                 self.assertEqual(plan["perProjectConsent"], [])
                 expected = (["sendText", "spend", "synthesize"] if route == "foundry"
                             else ["useRecording"])
                 self.assertEqual(plan["permissionsRequired"], expected)
 
-    def test_clearing_defaults_then_choosing_this_video_stays_unpersisted(self):
+    def test_marker_without_saved_route_requires_onboarding_after_clear(self):
         cleared = onboarding_policy.apply_defaults(
             {"orientation": "portrait", "speechRoute": "foundry"}, "clear")
-        plan = onboarding_policy.plan_video(
-            "interview", None, cleared["profile"], setup_declined=True)
         self.assertEqual(cleared["profile"], {})
-        self.assertIsNone(plan["setupOffer"])
+        plan = self.returning_video(cleared["profile"])
+        self.assertTrue(plan["onboardingRequired"])
+        self.assertIn("invoke-onboarding", plan["actions"])
         self.assertEqual(plan["perProjectConsent"], [])
         self.assertEqual(plan["protectedActions"], [])
 
-    def test_yolo_url_never_invokes_or_offers_setup(self):
+        first_run = onboarding_policy.plan_video("interview", None, cleared["profile"])
+        self.assertTrue(first_run["onboardingRequired"])
+
+    def test_first_run_gates_interview_and_all_yolo_modes_despite_consent(self):
+        profile = onboarding_policy.apply_defaults({}, "save", {
+            "speechRoute": "foundry", "speechModel": "selected-model", "orientation": "portrait",
+        })["profile"]
+        requested = onboarding_policy.PROTECTED_ACTIONS | {"resume-video"}
+        for mode, url in (("interview", None), ("yolo", None),
+                          ("yolo", "https://example.com/article")):
+            with self.subTest(mode=mode, url=url):
+                plan = onboarding_policy.plan_video(
+                    mode, url, profile, overrides={"orientation": "landscape"},
+                    per_project_consent=onboarding_policy.PERMISSION_FIELDS,
+                    requested_actions=requested,
+                )
+                self.assertTrue(plan["onboardingRequired"])
+                self.assertTrue(plan["setupInvoked"])
+                self.assertEqual(plan["urlOnlyYolo"], bool(url))
+                self.assertIn("invoke-onboarding", plan["actions"])
+                self.assertFalse(requested & set(plan["actions"]))
+                self.assertEqual(plan["protectedActions"], [])
+                self.assertEqual(set(plan["blockedActions"]), requested)
+                self.assertEqual(plan["speechRoute"], "foundry")
+                self.assertEqual(plan["resolvedPreferences"]["speechModel"], "selected-model")
+                self.assertEqual(plan["resolvedPreferences"]["orientation"], "landscape")
+
+    def test_invalid_completion_markers_cannot_bypass_onboarding(self):
+        for marker in ({}, {"version": 1}, {"version": True, "completed": True},
+                       {"version": 1, "completed": 1}, {"version": 1, "completed": False},
+                       {"version": 2, "completed": True},
+                       {"version": 1, "completed": True, "synthesize": True}, "completed"):
+            with self.subTest(marker=marker):
+                plan = onboarding_policy.plan_video(
+                    "interview", None, {"speechRoute": "local"}, onboarding_marker=marker)
+                self.assertTrue(plan["onboardingRequired"])
+
+    def test_azure_speech_requires_consent_for_exact_selected_model(self):
+        profile = {"speechRoute": "azure-speech", "speechModel": "MAI-Voice-2",
+                   "voice": "en-US-Ethan:MAI-Voice-2"}
+        for consent in ({"sendText", "synthesize"}, onboarding_policy.FOUNDRY_SYNTHESIS_CONSENTS):
+            with self.subTest(consent=consent):
+                plan = self.returning_video(profile, per_project_consent=consent,
+                                            requested_actions={"synthesize"})
+                self.assertEqual(plan["resolvedPreferences"]["speechModel"], "MAI-Voice-2")
+                self.assertEqual(plan["resolvedPreferences"]["voice"], profile["voice"])
+                self.assertEqual("synthesize" in plan["actions"], "spend" in consent)
+
+    def test_route_override_does_not_inherit_another_services_model_or_voice(self):
+        profile = {"speechRoute": "azure-speech", "speechModel": "MAI-Voice-2",
+                   "voice": "en-US-Ethan:MAI-Voice-2"}
+        plan = self.returning_video(profile, overrides={"speechRoute": "local"})
+        self.assertEqual(plan["speechRoute"], "local")
+        self.assertNotIn("speechModel", plan["resolvedPreferences"])
+        self.assertNotIn("voice", plan["resolvedPreferences"])
+
+    def test_returning_yolo_url_skips_setup_and_honors_consent(self):
         plan = onboarding_policy.plan_video(
-            "yolo", "https://example.com/article", {"orientation": "portrait"})
+            "yolo", "https://example.com/article", {"speechRoute": "foundry"},
+            onboarding_marker=self.MARKER,
+            per_project_consent=onboarding_policy.FOUNDRY_SYNTHESIS_CONSENTS,
+            requested_actions={"synthesize"})
         self.assertTrue(plan["urlOnlyYolo"])
+        self.assertFalse(plan["onboardingRequired"])
         self.assertFalse(plan["setupInvoked"])
         self.assertIsNone(plan["setupOffer"])
+        self.assertEqual(plan["protectedActions"], ["synthesize"])
+        self.assertNotIn("invoke-onboarding", plan["actions"])
+
+    def test_one_off_setup_unlocks_only_current_chat_and_preserves_overrides(self):
+        profile = {"speechRoute": "foundry", "speechModel": "saved-model"}
+        plan = onboarding_policy.plan_video(
+            "interview", None, profile, session_setup_complete=True,
+            overrides={"speechRoute": "local", "speechModel": "kokoro"},
+            per_project_consent={"synthesize"}, requested_actions={"synthesize"})
+        self.assertFalse(plan["onboardingRequired"])
+        self.assertEqual(plan["protectedActions"], ["synthesize"])
+        self.assertEqual(plan["speechRoute"], "local")
+        self.assertEqual(plan["resolvedPreferences"]["speechModel"], "kokoro")
+        unconsented = onboarding_policy.plan_video(
+            "interview", None, profile, session_setup_complete=True,
+            requested_actions={"synthesize"})
+        self.assertFalse(unconsented["onboardingRequired"])
+        self.assertEqual(unconsented["blockedActions"], ["synthesize"])
+        next_chat = onboarding_policy.plan_video("interview", None, profile)
+        self.assertTrue(next_chat["onboardingRequired"])
+        self.assertEqual(next_chat["speechRoute"], "foundry")
+        self.assertEqual(next_chat["resolvedPreferences"]["speechModel"], "saved-model")
+
+    def test_checker_rejects_first_run_bypass_even_with_full_consent(self):
+        report = onboarding_policy.smoke_contract()
+        target = next(fixture for fixture in report["fixtures"]
+                      if fixture["name"] == "URL-only YOLO requires onboarding")
+        target["onboardingRequired"] = False
+        target["actions"].extend(["synthesize", "resume-video"])
+        target["blockedActions"].remove("synthesize")
+        target["blockedActions"].remove("resume-video")
+        failures = "\n".join(onboarding_policy.check_contract(report))
+        self.assertIn("incorrect onboarding gate", failures)
+        self.assertIn("protected action planned before onboarding completion", failures)
+        self.assertIn("video resumed before onboarding completion", failures)
+        self.assertNotIn("unauthorized protected action synthesize", failures)
 
     def test_transfer_and_spend_consent_does_not_grant_synthesis(self):
-        plan = onboarding_policy.plan_video(
-            "interview",
-            None,
+        plan = self.returning_video(
             {"speechRoute": "foundry"},
             per_project_consent={"sendText", "spend"},
             requested_actions={"spend", "synthesize"},
@@ -505,8 +615,8 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         ]
         for consent in missing:
             with self.subTest(consent=consent):
-                plan = onboarding_policy.plan_video(
-                    "interview", None, base,
+                plan = self.returning_video(
+                    base,
                     per_project_consent=consent,
                     requested_actions={"synthesize"},
                 )
@@ -516,8 +626,8 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
                     plan["permissionsRequired"],
                     sorted(onboarding_policy.FOUNDRY_SYNTHESIS_CONSENTS - consent),
                 )
-        allowed = onboarding_policy.plan_video(
-            "interview", None, base,
+        allowed = self.returning_video(
+            base,
             per_project_consent=onboarding_policy.FOUNDRY_SYNTHESIS_CONSENTS,
             requested_actions={"synthesize"},
         )

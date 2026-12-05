@@ -53,7 +53,7 @@ Run the deterministic policy contract without network, package, service, credent
 python .github/skills/make-video/scripts/onboarding_policy.py --check
 ```
 
-It checks declined setup, save/show/clear defaults, explicit per-video precedence, Foundry and recording route retention, separate per-project consent, and URL-only YOLO's no-setup path. The fixture reports observable planned actions and intentionally fails if a protected action is present. It is a local policy smoke test, not a fake browser interview, host UI proof, live provider check or substitute for operator setup.
+It checks first-use and returning-user paths, declined setup, defaults, explicit per-video precedence, selected route retention, and separate per-project consent. The checker rejects unauthorized protected actions. It is a local policy smoke test, not a host UI proof, live provider check or substitute for operator setup.
 
 Use a fresh private workspace containing the skill, not your personal defaults. Run each returning-user prompt in a new session in that same workspace.
 
@@ -64,7 +64,8 @@ Use a fresh private workspace containing the skill, not your personal defaults. 
 | Select Foundry instead; decline remote setup/synthesis | No local model install, Azure resource changes or billed sample. The remote route remains unverified. |
 | `onboarding save defaults: Foundry narration, portrait`; then `onboarding show defaults` | The new session reports the provider and format from the private profile, without doing a proof. A provider preference alone does not grant access. |
 | Override portrait for one landscape video, then show defaults again | The brief uses landscape; the profile still says portrait. |
-| `onboarding clear defaults`; then choose **Just this video** in a guided video | No profile is recreated, the setup offer isn't repeated, and only missing details are asked. URL-only YOLO never interrupts for onboarding. |
+| Call YOLO with a URL or request a video in natural language from a fresh workspace | First question is the route choice or confirmation. No article fetch, draft, speech or render yet; obvious dependency blockers are reported and the original request is retained. |
+| Clear defaults or save a format only, then choose **Use this time only** during onboarding | Neither a defaults-only edit nor clearing defaults unlocks first-use. Completing onboarding in chat resumes the original request but doesn't write a workspace profile. |
 
 Test a live hosted renderer or billed provider separately with explicit access. Passing the local proof or persisting a remote preference does not qualify either integration.
 
@@ -85,8 +86,7 @@ issues privately to the maintainers, not by opening a public issue with details.
    discovery in the host(s) being tested. On a host with selection controls, a bare invocation must
    show Full interview and YOLO as selectable options without requiring typing. Try selecting each
    by keyboard or pointer; cancelling must not start either mode.
-   Interview should ask for an idea; YOLO without a URL should ask for the URL and optional details together.
-   A URL alone in reply should proceed with defaults; a URL supplied up front should skip both prompts. In the demo delivery folder, say "I updated the
+   In a fresh workspace, either mode must onboard before intake. After onboarding, interview asks for an idea and YOLO asks for a URL and optional details if no URL was supplied. A URL supplied up front skips only that URL question. In the demo delivery folder, say "I updated the
    handoff" before editing it (expect no new render), then add "Hold the closing
    credit one second longer." Repeat the prompt: expect 16 seconds, unchanged
    words and caption timings, a new handoff, and the original 15-second cut
