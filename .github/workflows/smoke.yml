@@ -3,6 +3,12 @@ on:
   push:
     paths: &skill_paths
       - '.github/skills/make-video/**'
+      - '.github/workflows/smoke.yml'
+      - 'examples/voices/**'
+      - 'examples/moonshift/moonshift_audio.py'
+      - 'scripts/prereqs.py'
+      - 'scripts/test_prereqs.py'
+      - 'tests/**'
   pull_request:
     paths: *skill_paths
   workflow_dispatch:
@@ -18,11 +24,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: [windows-latest, macos-15, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    env:
+      MAKE_VIDEO_PYTHON: python
     steps:
+      - name: Verify macOS ARM64 runner
+        if: runner.os == 'macOS'
+        run: |
+          arch="$(uname -m)"
+          echo "Runner architecture: $arch"
+          test "$arch" = arm64
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: python -m pip install --require-hashes -r examples/voices/requirements.lock
+      - run: python -c "import kokoro_onnx, numpy, onnxruntime"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
@@ -40,9 +59,6 @@ jobs:
       - run: node tests/fixtures/printing/render.mjs en
       - name: Render Arabic captions and check editable handoffs
         run: node --test tests/handoff.test.mjs
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.12'
       - run: python -m unittest discover -s tests -v
       - run: python -m unittest discover -s scripts -p test_prereqs.py -v
   neural:

@@ -1,15 +1,18 @@
 """Render Kokoro English voice samples locally. Run with --help for examples."""
 
 import argparse
+import importlib.util
 from pathlib import Path
 import wave
 
 import numpy as np
-import onnxruntime as ort
-from kokoro_onnx import Kokoro
 
 
 HERE = Path(__file__).resolve().parent
+HELPER = HERE.parents[1] / ".github" / "skills" / "make-video" / "scripts" / "kokoro_assets.py"
+spec = importlib.util.spec_from_file_location("make_video_kokoro_assets", HELPER)
+assets = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(assets)
 MODELS = HERE.parents[1] / ".local" / "kokoro" / "model-files-v1.1"
 TRANSCRIPT = "Hi, thanks for using the make-video skill."
 GALLERY = ("af_heart", "af_bella", "af_nicole", "am_michael", "am_fenrir", "bm_george")
@@ -55,6 +58,7 @@ def main():
     styles = args.model_dir / "voices-v1.0.bin"
     if not (model.is_file() and styles.is_file()):
         parser.error(f"Missing Kokoro v1.0 assets in {args.model_dir}; see examples/voices/README.md")
+    assets.verify_assets(model, styles)
     with np.load(styles) as bank:
         english = sorted(v for v in bank.files if v.startswith(("af_", "am_", "bf_", "bm_")))
     if args.list:
@@ -62,10 +66,7 @@ def main():
         return
     if args.voice and args.voice not in english:
         parser.error("Unknown English voice; use --list for the installed IDs")
-    opts = ort.SessionOptions()
-    opts.intra_op_num_threads = 4
-    session = ort.InferenceSession(str(model), opts, providers=["CPUExecutionProvider"])
-    engine = Kokoro.from_session(session, str(styles))
+    engine = assets.load_kokoro(model, styles, threads=4)
     if args.gallery:
         for voice in GALLERY:
             render(engine, voice, TRANSCRIPT, args.out_dir / f"{voice}.wav")

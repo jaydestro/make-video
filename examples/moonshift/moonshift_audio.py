@@ -3,6 +3,7 @@ Run from repo root; requires the installed Kokoro ONNX model and ffmpeg on PATH.
 """
 import argparse
 import hashlib
+import importlib.util
 import json
 import math
 import subprocess
@@ -11,8 +12,11 @@ from pathlib import Path
 from importlib.metadata import version
 
 import numpy as np
-import onnxruntime as ort
-from kokoro_onnx import Kokoro
+
+HELPER = Path(__file__).resolve().parents[2] / ".github" / "skills" / "make-video" / "scripts" / "kokoro_assets.py"
+spec = importlib.util.spec_from_file_location("make_video_kokoro_assets", HELPER)
+assets = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(assets)
 
 R = 48000
 N = 16 * R
@@ -133,11 +137,9 @@ def render(out, models):
     files=["score.wav","mix.wav","voice.wav","captions.srt","script.txt","timings.json","audio-credits.json"]
     if any((out/f).exists() for f in files):
         raise FileExistsError("Use a fresh output directory")
-    opt=ort.SessionOptions()
-    opt.intra_op_num_threads=4
     model=models/"kokoro-v1.0.onnx"
     bank=models/"voices-v1.0.bin"
-    engine=Kokoro.from_session(ort.InferenceSession(str(model),opt,providers=["CPUExecutionProvider"]),str(bank))
+    engine=assets.load_kokoro(model,bank,threads=4)
     score=notes()
     voice=np.zeros(N)
     gain=np.ones(N)
