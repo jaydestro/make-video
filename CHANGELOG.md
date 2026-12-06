@@ -2,6 +2,10 @@
 
 Version numbers below refer to published Claude Code plugin releases unless marked unreleased. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
+## 1.2.16
+
+- Use local Kokoro narration for YOLO jobs assigned to GitHub Copilot from an issue. Honor a requested local voice or let Copilot cast one without falling back to hosted speech.
+
 ## 1.2.15
 
 - Guide local Azure OpenAI onboarding through reusing an approved deployment or setting up the exact model and an Entra-only account when needed, without passing keys.

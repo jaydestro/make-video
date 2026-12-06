@@ -183,7 +183,8 @@ def _has_onboarding_marker(marker):
 
 def plan_video(mode, source_url, profile, overrides=None, per_project_consent=None,
                setup_declined=False, existing_brief=None, requested_actions=None,
-               *, onboarding_marker=None, session_setup_complete=False):
+               *, onboarding_marker=None, session_setup_complete=False,
+               copilot_issue_assignment=False):
     """Plan one project using host-supplied completion, not inferred readiness."""
     if mode not in {"interview", "yolo", "revision"}:
         raise ValueError(f"Unknown video mode: {mode}")
@@ -191,6 +192,14 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
         raise ValueError("Revision requires existingBrief settings")
     values, sources = resolve_preferences(
         profile, overrides, existing_brief if mode == "revision" else None)
+    if mode == "yolo" and copilot_issue_assignment is True:
+        if sources.get("speechRoute") == "per-video" and values["speechRoute"] != "local":
+            raise ValueError("YOLO assigned to Copilot from a GitHub issue requires local narration")
+        for field, default in (("speechRoute", "local"), ("speechModel", "kokoro"),
+                               ("voice", "auto")):
+            if sources.get(field) != "per-video":
+                values[field] = default
+                sources[field] = "copilot-issue-yolo"
     source_led_yolo = (mode == "yolo" and values["yoloThemeSource"] == "source"
                        and sources["themePack"] != "per-video")
     source_led_revision = (

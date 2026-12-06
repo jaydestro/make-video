@@ -6,6 +6,7 @@ on:
       - '!.github/skills/make-video/references/readiness.md'
       - '!.github/skills/make-video/references/voice.md'
       - '.github/scripts/install-windows-ffmpeg.ps1'
+      - '.github/scripts/setup-kokoro.sh'
       - '.github/workflows/smoke.yml'
       - 'examples/voices/**'
       - 'examples/moonshift/moonshift_audio.py'
@@ -112,39 +113,13 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
-      - name: Install standalone Kokoro lock
-        run: |
-          python -m venv .kokoro-ci
-          .kokoro-ci/bin/python -m pip install --require-hashes --only-binary=:all: -r .github/skills/make-video/scripts/requirements.txt
+      - name: Prepare and verify local narration
+        run: bash .github/scripts/setup-kokoro.sh
       - name: Verify Intel runtime
         if: matrix.os == 'macos-15-intel'
         run: |
           test "$(uname -m)" = x86_64
-          .kokoro-ci/bin/python -c "import onnxruntime; assert onnxruntime.__version__ == '1.23.2'"
-      - name: Download the two pinned assets
-        run: |
-          mkdir -p .local/kokoro/model-files-v1.1
-          base=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1
-          for asset in kokoro-v1.0.onnx voices-v1.0.bin; do
-            curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --retry 3 "$base/$asset" --output ".local/kokoro/model-files-v1.1/$asset"
-          done
-      - name: Verify pinned asset hashes
-        run: |
-          .kokoro-ci/bin/python -c "import sys; from pathlib import Path; sys.path.insert(0, '.github/skills/make-video/scripts'); from kokoro_assets import verify_assets; d=Path('.local/kokoro/model-files-v1.1'); verify_assets(d/'kokoro-v1.0.onnx', d/'voices-v1.0.bin')"
-      - name: Synthesize with standalone helper
-        run: |
-          .kokoro-ci/bin/python .github/skills/make-video/scripts/kokoro.py --model-dir .local/kokoro/model-files-v1.1 --voice af_heart --text 'This is a local Kokoro smoke test.' --out .local/kokoro-smoke.wav
-      - name: Check synthesized PCM
-        shell: python
-        run: |
-          import struct, wave
-          with wave.open(".local/kokoro-smoke.wav", "rb") as wav:
-              assert (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) == (1, 2, 24000)
-              frames = wav.getnframes()
-              samples = wav.readframes(frames)
-          assert frames > 0 and len(samples) == frames * 2
-          assert max((abs(value) for (value,) in struct.iter_unpack("<h", samples)), default=0) > 256
-          print(f"Verified {frames / 24000:.2f} seconds of non-silent 24 kHz mono PCM")
+          .local/kokoro/env/bin/python -c "import onnxruntime; assert onnxruntime.__version__ == '1.23.2'"
   neural:
     if: github.event_name == 'workflow_dispatch' && inputs.neural
     runs-on: ubuntu-latest
