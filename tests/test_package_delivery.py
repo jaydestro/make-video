@@ -5,6 +5,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / ".github/skills/make-video/scripts"))
@@ -72,6 +73,27 @@ class PackageDelivery(unittest.TestCase):
         (self.variant / "captions.vtt").unlink()
         with self.assertRaisesRegex(ValueError, "captions.vtt"):
             package_delivery.build_bundle(self.completed, self.qa)
+
+    def test_verifies_large_members_without_reading_them_whole(self):
+        (self.variant / "video.mp4").write_bytes(b"video" * (1024 * 1024))
+        target = package_delivery.build_bundle(self.completed, self.qa)
+        files = package_delivery.collect_files(self.completed, self.qa)
+        original_read = zipfile.ZipFile.read
+        original_member_read = zipfile.ZipExtFile.read
+
+        def manifest_only(archive, name, *args, **kwargs):
+            self.assertEqual(name, "SHA256SUMS.txt")
+            return original_read(archive, name, *args, **kwargs)
+
+        def bounded_read(member, size=-1):
+            if member.name != "SHA256SUMS.txt":
+                self.assertGreater(size, 0)
+                self.assertLessEqual(size, 1024 * 1024)
+            return original_member_read(member, size)
+
+        with patch.object(zipfile.ZipFile, "read", manifest_only), \
+                patch.object(zipfile.ZipExtFile, "read", bounded_read):
+            package_delivery.verify_bundle(target, files)
 
     def test_refuses_symlink_inputs(self):
         (self.variant / "thumbnail.jpg").unlink()

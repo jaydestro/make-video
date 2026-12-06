@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: video-delivery-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   publish:
     if: github.event.pull_request.head.repo.full_name == github.repository
@@ -198,6 +202,7 @@ jobs:
         with:
           name: video-delivery-pr-${{ github.event.pull_request.number }}
           path: artifacts/video-delivery.zip
+          archive: false
           if-no-files-found: error
           retention-days: 90
 

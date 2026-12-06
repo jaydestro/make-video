@@ -89,7 +89,7 @@ Freeze the reviewed brief on plan approval, before rendering; later edits to the
 
 ### Deliver from a cloud worker
 
-Create one `download-bundle.zip` inside `completed/vN/` for every finished cut, using the allowlisted packager:
+Create one `download-bundle.zip` inside `completed/vN/` for every finished cut, using the allowlisted packager. For a Copilot agent-driven video attached to a PR, use the alternative staging command below instead of running this command first:
 
 ```sh
 python <skill>/scripts/package_delivery.py \
@@ -102,7 +102,7 @@ The packager includes each rendered orientation/caption variant's MP4, SRT, WebV
 
 Return a clickable download link to this exact verified ZIP in the task or PR, not a worker path or only a PR link. Use the host's downloadable artifact or an approved GitHub Actions artifact; mention sign-in/permissions and expiry when applicable. Upload only through an authorized host route, and retrieve the artifact through its authorized link to verify the archive hash before reporting delivery. Use a branch or release attachment only when the user approved that repository's visibility and publishing the outputs there. If the host cannot create or verify an accessible download, report **Delivery blocked**, provide the copyable local ZIP path when it is available, and state the concrete operator step needed to publish an artifact. A locally decoded MP4 or a ZIP on an ephemeral worker is not a handoff.
 
-For **every Copilot agent-driven video generation attached to a PR**, stage the verified ZIP and its generated output summary at the fixed paths watched by `.github/workflows/video-delivery.yml`:
+For **every Copilot agent-driven video generation attached to a PR**, create the bundle and stage its verified copy and generated output summary in one invocation, instead of the command above, at the fixed paths watched by `.github/workflows/video-delivery.yml`:
 
 ```sh
 python <skill>/scripts/package_delivery.py \

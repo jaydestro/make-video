@@ -94,8 +94,11 @@ def verify_bundle(path, expected_files):
         if set(checksums) != expected:
             raise ValueError("The checksum manifest does not match the bundle contents")
         for name in expected:
-            digest = hashlib.sha256(archive.read(name)).hexdigest()
-            if checksums[name] != digest:
+            digest = hashlib.sha256()
+            with archive.open(name) as member:
+                for chunk in iter(lambda: member.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            if checksums[name] != digest.hexdigest():
                 raise ValueError(f"Bundle checksum mismatch: {name}")
 
 
