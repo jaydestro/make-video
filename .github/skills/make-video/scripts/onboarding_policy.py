@@ -191,6 +191,13 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
         raise ValueError("Revision requires existingBrief settings")
     values, sources = resolve_preferences(
         profile, overrides, existing_brief if mode == "revision" else None)
+    if mode == "yolo" and values.get("speechRoute") != "local":
+        values["speechRoute"] = "local"
+        sources["speechRoute"] = "yolo-local"
+        values.pop("speechModel", None)
+        values.pop("voice", None)
+        sources.pop("speechModel", None)
+        sources.pop("voice", None)
     source_led_yolo = (mode == "yolo" and values["yoloThemeSource"] == "source"
                        and sources["themePack"] != "per-video")
     source_led_revision = (
@@ -354,7 +361,7 @@ def smoke_contract():
             {"name": "returning URL-only YOLO",
              **plan_video(
                  "yolo", url, legacy, onboarding_marker=marker,
-                 per_project_consent=FOUNDRY_SYNTHESIS_CONSENTS,
+                 per_project_consent={"synthesize"},
                  requested_actions={"synthesize"})},
             {"name": "one-off setup completed",
              **plan_video(
@@ -495,9 +502,9 @@ def check_contract(report):
     for fixture in (first_url, returning_url):
         if fixture.get("mode") != "yolo" or fixture.get("urlOnlyYolo") is not True:
             failures.append(f"{fixture['name']}: expected a URL-only YOLO plan")
-        if (fixture.get("speechRoute") != "foundry"
-                or fixture.get("resolvedPreferences", {}).get("speechModel") != "gpt-4o-mini-tts"):
-            failures.append(f"{fixture['name']}: selected route or model was replaced")
+        if (fixture.get("speechRoute") != "local"
+                or "speechModel" in fixture.get("resolvedPreferences", {})):
+            failures.append(f"{fixture['name']}: YOLO did not use local Kokoro")
     if (set(first_url.get("blockedActions", ())) != PROTECTED_ACTIONS | {"resume-video"}
             or set(first_url.get("perProjectConsent", ())) != PERMISSION_FIELDS):
         failures.append("first-run URL-only YOLO did not block all protected work despite consent")
@@ -505,7 +512,7 @@ def check_contract(report):
             or first_url.get("preferenceSources", {}).get("orientation") != "per-video"):
         failures.append("first-run URL-only YOLO lost an explicit video override")
     if "synthesize" not in returning_url.get("protectedActions", ()):
-        failures.append("returning URL-only YOLO did not plan consented synthesis")
+        failures.append("returning URL-only YOLO did not plan local consented synthesis")
     azure_speech = by_name["Azure Speech synthesis fully consented"]
     if (azure_speech.get("speechRoute") != "azure-speech"
             or azure_speech.get("resolvedPreferences", {}).get("speechModel") != "MAI-Voice-2"

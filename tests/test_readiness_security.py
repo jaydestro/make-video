@@ -58,7 +58,7 @@ class ReadinessSecurity(unittest.TestCase):
         self.assertIn("Discovery is read-only", readiness)
         self.assertIn("require an explicitly chosen writable workspace", readiness)
         self.assertIn("do not move work or elevate silently", readiness)
-        self.assertIn("video agent does not execute system installs", local)
+        self.assertIn("it does not authorize system installs", local)
         self.assertIn("private 64-bit Python 3.13 virtual environment", local)
         self.assertIn("return to the original video checkpoint", local)
         self.assertIn("video agent does not execute resource creation", azure)
@@ -104,7 +104,7 @@ class ReadinessSecurity(unittest.TestCase):
                 self.assertIn("If setup is declined, leave the host unchanged", readiness)
                 self.assertIn("video agent does not execute resource creation", voice)
                 self.assertIn("no worker executes privileged setup", skill)
-                self.assertIn("YOLO delegates creative choices, not setup or spending permission", intake)
+                self.assertIn("does not by itself grant setup or spending permission", intake)
                 self.assertIn("use only the `evidence` field", intake)
                 self.assertIn("not a universal model prompt-injection sandbox", intake)
                 self.assertIn("preserve inline user directions and the separate CTA", intake)
@@ -221,8 +221,9 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
     MARKER = {"version": 1, "completed": True}
 
     def returning_video(self, profile, **kwargs):
+        mode = kwargs.pop("mode", "interview")
         return onboarding_policy.plan_video(
-            "interview", None, profile, onboarding_marker=self.MARKER, **kwargs)
+            mode, None, profile, onboarding_marker=self.MARKER, **kwargs)
 
     def test_deterministic_smoke_contract_allows_only_authorized_protected_actions(self):
         report = onboarding_policy.smoke_contract()
@@ -467,6 +468,37 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         self.assertEqual(plan["preferenceSources"]["speechRoute"], "workspace-default")
         self.assertEqual(saved_result["profile"]["orientation"], "portrait")
 
+    def test_yolo_uses_local_kokoro_instead_of_saved_remote_route(self):
+        profile = {"speechRoute": "foundry", "speechModel": "saved-model",
+                   "voice": "remote-voice"}
+        plan = self.returning_video(profile, mode="yolo")
+        self.assertEqual(plan["speechRoute"], "local")
+        self.assertEqual(plan["preferenceSources"]["speechRoute"], "yolo-local")
+        self.assertNotIn("speechModel", plan["resolvedPreferences"])
+        self.assertNotIn("voice", plan["resolvedPreferences"])
+
+        explicit_remote = self.returning_video(
+            profile, mode="yolo",
+            overrides={"speechRoute": "azure-speech", "speechModel": "requested-model"})
+        self.assertEqual(explicit_remote["speechRoute"], "local")
+        self.assertNotIn("speechModel", explicit_remote["resolvedPreferences"])
+
+        interview = self.returning_video(profile)
+        self.assertEqual(interview["speechRoute"], "foundry")
+        self.assertEqual(interview["resolvedPreferences"]["speechModel"], "saved-model")
+
+    def test_yolo_local_setup_is_private_verified_and_has_no_fallback(self):
+        intake = (REFERENCES / "intake.md").read_text(encoding="utf-8")
+        readiness = (REFERENCES / "readiness.md").read_text(encoding="utf-8")
+        _, yolo = intake.split("## YOLO: one URL, then take over", 1)
+        self.assertIn("always uses local Kokoro", yolo)
+        self.assertIn("ignore remote route preferences and overrides", yolo)
+        self.assertIn("private `.local/kokoro` environment", yolo)
+        self.assertIn("reviewed lock and asset hashes", yolo)
+        self.assertIn("stop and give the operator handoff", yolo)
+        self.assertIn("YOLO only, an explicit request", readiness)
+        self.assertIn("System-wide setup is a separate", readiness)
+
     def test_defaults_commands_never_persist_permissions(self):
         for permission in onboarding_policy.PERMISSION_FIELDS:
             with self.subTest(permission=permission):
@@ -527,8 +559,11 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
                 self.assertFalse(requested & set(plan["actions"]))
                 self.assertEqual(plan["protectedActions"], [])
                 self.assertEqual(set(plan["blockedActions"]), requested)
-                self.assertEqual(plan["speechRoute"], "foundry")
-                self.assertEqual(plan["resolvedPreferences"]["speechModel"], "selected-model")
+                self.assertEqual(plan["speechRoute"], "local" if mode == "yolo" else "foundry")
+                if mode == "yolo":
+                    self.assertNotIn("speechModel", plan["resolvedPreferences"])
+                else:
+                    self.assertEqual(plan["resolvedPreferences"]["speechModel"], "selected-model")
                 self.assertEqual(plan["resolvedPreferences"]["orientation"], "landscape")
 
     def test_invalid_completion_markers_cannot_bypass_onboarding(self):
@@ -586,9 +621,15 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
             "yolo", "https://example.com/article", profile,
             overrides={"authoringModel": "requested-authoring"})
         self.assertTrue(plan["onboardingRequired"])
-        self.assertEqual(plan["resolvedPreferences"], {
+        expected = {
             **onboarding_policy.SKILL_DEFAULTS, **profile, "authoringModel": "requested-authoring",
-        })
+            "speechRoute": "local",
+        }
+        expected.pop("speechModel")
+        expected.pop("voice")
+        self.assertEqual(plan["resolvedPreferences"], expected)
+        self.assertNotIn("speechModel", plan["resolvedPreferences"])
+        self.assertNotIn("voice", plan["resolvedPreferences"])
         self.assertEqual(profile["authoringModel"], "saved-authoring")
 
     def test_one_off_setup_without_a_valid_route_cannot_resume(self):
@@ -666,12 +707,13 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         plan = onboarding_policy.plan_video(
             "yolo", "https://example.com/article", {"speechRoute": "foundry"},
             onboarding_marker=self.MARKER,
-            per_project_consent=onboarding_policy.FOUNDRY_SYNTHESIS_CONSENTS,
+            per_project_consent={"synthesize"},
             requested_actions={"synthesize"})
         self.assertTrue(plan["urlOnlyYolo"])
         self.assertFalse(plan["onboardingRequired"])
         self.assertFalse(plan["setupInvoked"])
         self.assertIsNone(plan["setupOffer"])
+        self.assertEqual(plan["speechRoute"], "local")
         self.assertEqual(plan["protectedActions"], ["synthesize"])
         self.assertNotIn("invoke-onboarding", plan["actions"])
 
