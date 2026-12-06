@@ -2,7 +2,11 @@
 
 Version numbers below refer to published Claude Code plugin releases unless marked unreleased. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
-## 1.3.0 (unreleased)
+## 1.3.1 (unreleased)
+
+- Let YOLO video jobs assigned to GitHub Copilot from an issue complete the local narration proof and full take without an interactive consent prompt. Other flows still require separate authorization.
+
+## 1.3.0
 
 - New videos primarily about Azure Cosmos DB use its theme when no theme is chosen. Interview offers light or dark; YOLO honors per-video and workspace choices, otherwise uses dark without asking. Existing cuts keep their appearance.
 - Microsoft service diagrams prefer exact, permitted Azure, Fabric and Entra icons from verified local copies or official collections. No icon kit or font installation is required.
