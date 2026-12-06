@@ -52,7 +52,7 @@ class PluginRelease(unittest.TestCase):
             package("docs", check=True)
             self.assertTrue((root / "docs/video-1.3.0.zip").is_file())
 
-            skill.write_text("Updated skill\n", encoding="utf-8")
+            skill.write_bytes(b"Updated skill\r\n")
             rejected = package("rejected")
             self.assertEqual(rejected.returncode, 1)
             self.assertIn(MANIFEST, rejected.stderr)
@@ -62,7 +62,7 @@ class PluginRelease(unittest.TestCase):
             manifest.write_text('{"version": "1.3.1"}', encoding="utf-8")
             package("release", check=True)
             with zipfile.ZipFile(root / "release/video-1.3.1.zip") as archive:
-                self.assertEqual(archive.read("make-video/SKILL.md"), b"Updated skill\n")
+                self.assertEqual(archive.read("make-video/SKILL.md"), skill.read_bytes())
 
     def test_zip_contains_the_skill_and_its_references(self):
         manifest = json.loads((ROOT / MANIFEST).read_text(encoding="utf-8"))
