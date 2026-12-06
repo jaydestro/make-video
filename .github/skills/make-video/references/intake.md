@@ -83,7 +83,7 @@ Save a numbered shortlist in the private project with each clip's path, plain-la
 
 ## YOLO: one URL, then take over
 
-After the [first-use gate](readiness.md) and job-specific readiness checks, if the user chose YOLO without providing a source, ask once: **“What public article should I turn into a video? Paste its HTTPS URL and, if you like, add details such as who it’s for, the length, or anything to emphasize.”** A URL alone accepts the creative defaults. If the request already includes a valid URL, skip this question. Never require a separate reply about optional details.
+After the [first-use gate](readiness.md) and job-specific readiness checks, if the user chose YOLO without providing a source, ask once: **“What public article should I turn into a video? Paste its HTTPS URL and, if you like, add details such as who it’s for, the length, or anything to emphasize.”** A URL alone accepts the creative defaults. If the request already includes a valid URL, skip this question. Never require a separate reply about optional details. For a confirmed [Copilot issue YOLO job](readiness.md#yolo-from-an-issue-assigned-to-copilot), do not pause for onboarding or narration consent; the issue's explicit request authorizes the worker's local proof and requested narration, but no setup or remote service operation.
 
 YOLO delegates creative choices, not setup or spending permission; it does not skip art direction. Apply the [viewer test](visuals.md#viewer-test-before-the-full-render) to the source before locking the plan. A tutorial is a story structure, not a visual template.
 

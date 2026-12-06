@@ -95,6 +95,7 @@ REQUIRED_FIXTURES = {
     "project consent is separate": "video",
     "Foundry synthesis fully consented": "video",
     "Azure Speech synthesis fully consented": "video",
+    "Copilot issue YOLO is headless": "video",
     "protected actions blocked": "video",
     "revision keeps existing brief": "video",
     **dict.fromkeys(FIRST_RUN_FIXTURE_MODES, "video"),
@@ -204,6 +205,7 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
             if sources.get(field) != "per-video":
                 values[field] = default
                 sources[field] = "copilot-issue-yolo"
+    copilot_issue_yolo = mode == "yolo" and copilot_issue_assignment is True
     source_led_yolo = (mode == "yolo" and values["yoloThemeSource"] == "source"
                        and sources["themePack"] != "per-video")
     source_led_revision = (
@@ -215,6 +217,9 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
     consent = set(per_project_consent or ())
     if consent - PERMISSION_FIELDS:
         raise ValueError(f"Unknown consent field: {', '.join(sorted(consent - PERMISSION_FIELDS))}")
+    authorized_permissions = set(consent)
+    if copilot_issue_yolo:
+        authorized_permissions.add("synthesize")
     requested = set(requested_actions or ())
     if requested - KNOWN_ACTIONS:
         raise ValueError(
@@ -225,9 +230,9 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
                           and isinstance(saved_route, str) and bool(saved_route.strip()))
     route = values.get("speechRoute")
     session_complete = (
-        session_setup_complete is True and isinstance(route, str)
+        copilot_issue_yolo or (session_setup_complete is True and isinstance(route, str)
         and (route in GENERATED_SPEECH_ROUTES or route == "recording"
-             or (route == "none" and sources.get("speechRoute") == "per-video"))
+             or (route == "none" and sources.get("speechRoute") == "per-video")))
     )
     onboarding_required = (mode != "revision"
                            and not workspace_complete
@@ -270,7 +275,7 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
             blocked_actions.add(action)
         elif action in PROTECTED_ACTIONS:
             required_consents = action_consents(action, route)
-            if required_consents and required_consents <= consent:
+            if required_consents and required_consents <= authorized_permissions:
                 actions.add(action)
                 protected_actions.add(action)
             else:
@@ -287,11 +292,13 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
         "preferenceSources": sources,
         "askCosmosAppearance": ask_cosmos_appearance,
         "speechRoute": route,
+        "copilotIssueAssignment": copilot_issue_yolo,
+        "automaticAuthorizations": ["synthesize"] if copilot_issue_yolo else [],
         "onboardingRequired": onboarding_required,
         "setupOffer": setup_offer,
         "setupInvoked": setup_invoked,
         "perProjectConsent": sorted(consent),
-        "permissionsRequired": sorted(required_permissions - consent),
+        "permissionsRequired": sorted(required_permissions - authorized_permissions),
         "actions": sorted(actions),
         "protectedActions": sorted(protected_actions),
         "blockedActions": sorted(blocked_actions),
@@ -386,6 +393,10 @@ def smoke_contract():
                  "yolo", url, legacy, onboarding_marker=marker,
                  per_project_consent=FOUNDRY_SYNTHESIS_CONSENTS,
                  requested_actions={"synthesize"})},
+            {"name": "Copilot issue YOLO is headless",
+             **plan_video(
+                 "yolo", url, {}, copilot_issue_assignment=True,
+                 requested_actions={"synthesize", "resume-video"})},
             {"name": "one-off setup completed",
              **plan_video(
                  "interview", None, legacy, session_setup_complete=True,
@@ -456,6 +467,14 @@ def check_contract(report):
                 failures.append(
                     f"{name}: unknown {field}: {', '.join(sorted(unknown_actions))}")
         consent = set(fixture.get("perProjectConsent", ()))
+        automatic = set(fixture.get("automaticAuthorizations", ()))
+        if automatic and (
+                automatic != {"synthesize"}
+                or fixture.get("policyScope") != "video"
+                or fixture.get("mode") != "yolo"
+                or fixture.get("copilotIssueAssignment") is not True
+                or fixture.get("speechRoute") != "local"):
+            failures.append(f"{name}: invalid automatic issue authorization")
         planned = set(fixture.get("actions", ())) | set(
             fixture.get("protectedActions", ()))
         if expected_scope == "onboarding" or scope == "onboarding":
@@ -486,7 +505,7 @@ def check_contract(report):
                 failures.append(f"{fixture['name']}: protected action outside video {action}")
                 continue
             required_consents = action_consents(action, fixture.get("speechRoute"))
-            if not required_consents or not required_consents <= consent:
+            if not required_consents or not required_consents <= consent | automatic:
                 failures.append(f"{fixture['name']}: unauthorized protected action {action}")
         if set(fixture.get("blockedActions", ())) & planned:
             failures.append(f"{fixture['name']}: blocked action planned")
@@ -536,6 +555,15 @@ def check_contract(report):
         failures.append("first-run URL-only YOLO lost an explicit video override")
     if "synthesize" not in returning_url.get("protectedActions", ()):
         failures.append("returning URL-only YOLO did not plan consented synthesis")
+    issue_yolo = by_name["Copilot issue YOLO is headless"]
+    if (issue_yolo.get("onboardingRequired") is not False
+            or issue_yolo.get("setupInvoked") is not False
+            or issue_yolo.get("speechRoute") != "local"
+            or issue_yolo.get("automaticAuthorizations") != ["synthesize"]
+            or issue_yolo.get("permissionsRequired")
+            or "synthesize" not in issue_yolo.get("protectedActions", ())
+            or issue_yolo.get("profile")):
+        failures.append("Copilot issue YOLO did not run headlessly with local synthesis only")
     azure_speech = by_name["Azure Speech synthesis fully consented"]
     if (azure_speech.get("speechRoute") != "azure-speech"
             or azure_speech.get("resolvedPreferences", {}).get("speechModel") != "MAI-Voice-2"
