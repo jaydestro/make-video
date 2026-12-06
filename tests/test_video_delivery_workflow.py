@@ -26,6 +26,11 @@ class VideoDeliveryWorkflow(unittest.TestCase):
             "retention-days: 90",
             "steps.upload.outputs.artifact-url",
             "<!-- make-video-delivery-bundle -->",
+            "### ZIP file locations",
+            "transcript.txt",
+            "thumbnail.jpg",
+            "captions.srt",
+            "Editable handoff",
             "import re",
             '"gh", "api"',
             "OUTPUT_DETAILS:",
@@ -33,17 +38,16 @@ class VideoDeliveryWorkflow(unittest.TestCase):
             with self.subTest(required=required):
                 self.assertIn(required, workflow)
 
-    def test_delivery_instructions_use_direct_pr_comment_attachment(self):
+    def test_delivery_instructions_stage_and_keep_issue_video_artifacts(self):
         delivery = DELIVERY.read_text(encoding="utf-8")
-        self.assertIn("attach the verified ZIP directly to a PR comment", delivery)
-        self.assertIn("Do not commit the ZIP or output summary", delivery)
-        self.assertIn("do not require or wait for `.github/workflows/video-delivery.yml`", delivery)
-        self.assertIn("comparing its SHA-256 with the package manifest", delivery)
-        self.assertNotIn("alternative staging command", delivery)
+        self.assertIn("--pr-copy artifacts/video-delivery.zip", delivery)
+        self.assertIn("Keep the staged files on the delivery branch", delivery)
+        self.assertIn("the requester may delete the branch after downloading", delivery)
+        self.assertIn("Do not create a cleanup PR", delivery)
 
         skill = (ROOT / ".github/skills/make-video/SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("attach it directly to a PR comment", skill)
-        self.assertIn("Do not commit the ZIP to the repository or require the video-delivery Actions workflow", skill)
+        self.assertIn("video paths, and ZIP contents such as transcript and thumbnails", skill)
+        self.assertIn("the requester may delete the branch", skill)
 
 
 if __name__ == "__main__":

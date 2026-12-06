@@ -186,7 +186,22 @@ jobs:
               if listed != video_entries:
                   raise SystemExit("Some bundled videos are missing from the PR summary")
 
-          delimiter = "VIDEO_DELIVERY_" + digest.hexdigest()
+              zip_file_lines = ["", "### ZIP file locations"]
+              for prefix in sorted(variant_entries):
+                  for filename in ("video.mp4", "thumbnail.jpg", "captions.srt", "captions.vtt"):
+                      zip_file_lines.append(f"- `{prefix}/{filename}`")
+              for name, label in (
+                      ("transcript.txt", "Transcript"),
+                      ("poster.jpg", "Poster"),
+                      ("alt-text.txt", "Alt text"),
+                      ("HANDOFF.md", "Editable handoff"),
+                      ("QA/qa-report.json", "QA report"),
+                      ("QA/verification.json", "Verification report")):
+                  if name in entries:
+                      zip_file_lines.append(f"- {label}: `{name}`")
+              output_lines.extend(zip_file_lines)
+
+              delimiter = "VIDEO_DELIVERY_" + digest.hexdigest()
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write(f"details<<{delimiter}\n")
               output.write("\n".join(output_lines) + "\n")

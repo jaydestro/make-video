@@ -4,7 +4,7 @@ Version numbers below refer to published Claude Code plugin releases unless mark
 
 ## 1.4.1 (unreleased)
 
-- Attach verified Copilot video ZIPs directly to PR comments; do not require an Actions workflow or commit delivery archives to the repository.
+- Upload verified Copilot video ZIPs as PR delivery artifacts; post a comment with the download link, checksum and exact paths to bundled outputs. Keep artifacts on the delivery branch for the requester to download; the PR need not be merged.
 
 ## 1.4.0 (unreleased)
 
