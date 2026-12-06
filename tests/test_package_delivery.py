@@ -1,4 +1,5 @@
 import hashlib
+import json
 import sys
 import tempfile
 import unittest
@@ -24,7 +25,19 @@ class PackageDelivery(unittest.TestCase):
             (self.variant / name).write_bytes(f"{name}\n".encode())
         self.qa = self.root / "work/v1/qa-report.json"
         self.qa.parent.mkdir(parents=True)
-        self.qa.write_text('{"status":"Needs review"}\n', encoding="utf-8")
+        self.qa.write_text(json.dumps({
+            "status": "Needs review",
+            "outputs": [{
+                "orientation": "portrait",
+                "variant": "burned",
+                "width": 1080,
+                "height": 1920,
+                "fps": 30,
+                "duration_seconds": 92.333,
+                "integrated_lufs": -16.0,
+                "max_true_peak_dbtp": -5.2,
+            }],
+        }) + "\n", encoding="utf-8")
         self.verification = self.root / "work/v1/verification.json"
         self.verification.write_text('{"checks":[]}\n', encoding="utf-8")
 
@@ -73,9 +86,35 @@ class PackageDelivery(unittest.TestCase):
             package_delivery.build_bundle(self.completed, self.qa)
         self.assertEqual(target.read_bytes(), b"existing")
 
+    def test_stages_pr_copy_and_output_metadata(self):
+        pr_bundle = self.root / "artifacts/video-delivery.zip"
+        target = package_delivery.build_bundle(
+            self.completed, self.qa, pr_copy=pr_bundle
+        )
+        metadata_path = pr_bundle.with_suffix(".json")
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        self.assertEqual(pr_bundle.read_bytes(), target.read_bytes())
+        self.assertEqual(metadata["schema_version"], 1)
+        self.assertEqual(metadata["status"], "Needs review")
+        self.assertEqual(
+            metadata["bundle_sha256"],
+            hashlib.sha256(pr_bundle.read_bytes()).hexdigest(),
+        )
+        self.assertEqual(metadata["outputs"], [{
+            "orientation": "portrait",
+            "variant": "burned",
+            "width": 1080,
+            "height": 1920,
+            "fps": 30,
+            "duration_seconds": 92.333,
+            "integrated_lufs": -16.0,
+            "max_true_peak_dbtp": -5.2,
+        }])
+
     def test_requires_at_least_one_video_variant(self):
-        (self.variant / "video.mp4").unlink()
-        with self.assertRaisesRegex(ValueError, "video.mp4"):
+        import shutil
+        shutil.rmtree(self.variant)
+        with self.assertRaisesRegex(ValueError, "at least one"):
             package_delivery.build_bundle(self.completed, self.qa)
 
 

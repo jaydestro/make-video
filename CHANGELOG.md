@@ -4,7 +4,7 @@ Version numbers below refer to published Claude Code plugin releases unless mark
 
 ## 1.4.0 (unreleased)
 
-- Package every completed video delivery as a verified ZIP with its exports, captions, thumbnails, handoff and QA evidence, then provide an authorized downloadable artifact link.
+- Package every completed video delivery as a verified ZIP; for Copilot PR videos, upload it as a GitHub Actions artifact and add a PR comment with its download link and output details.
 
 ## 1.3.1 (unreleased)
 

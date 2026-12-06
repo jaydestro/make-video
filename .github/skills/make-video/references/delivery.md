@@ -102,6 +102,18 @@ The packager includes each rendered orientation/caption variant's MP4, SRT, WebV
 
 Return a clickable download link to this exact verified ZIP in the task or PR, not a worker path or only a PR link. Use the host's downloadable artifact or an approved GitHub Actions artifact; mention sign-in/permissions and expiry when applicable. Upload only through an authorized host route, and retrieve the artifact through its authorized link to verify the archive hash before reporting delivery. Use a branch or release attachment only when the user approved that repository's visibility and publishing the outputs there. If the host cannot create or verify an accessible download, report **Delivery blocked**, provide the copyable local ZIP path when it is available, and state the concrete operator step needed to publish an artifact. A locally decoded MP4 or a ZIP on an ephemeral worker is not a handoff.
 
+For **every Copilot agent-driven video generation attached to a PR**, stage the verified ZIP and its generated output summary at the fixed paths watched by `.github/workflows/video-delivery.yml`:
+
+```sh
+python <skill>/scripts/package_delivery.py \
+  --completed-dir completed/vN \
+  --qa-report work/vN/qa-report.json \
+  --verification-report work/vN/verification.json \
+  --pr-copy artifacts/video-delivery.zip
+```
+
+Commit and push both `artifacts/video-delivery.zip` and `artifacts/video-delivery.json` to the PR branch. The workflow validates the archive and summary, uploads the ZIP as a 90-day GitHub Actions artifact, and creates or updates one PR comment with its download URL, checksum, review status, formats, and measured output details. Wait for the workflow to succeed, confirm the comment URL and artifact checksum, and then remove the temporary `artifacts/` staging files from the PR branch so the binary is not merged into source. The Actions artifact remains available from its run and the PR comment. This automatic route requires the workflow to exist on the repository's base branch, a same-repository PR, and Actions artifact access; until those conditions are met, do not claim the output is downloadable.
+
 Every **completed delivery**, including YOLO and revisions, also needs one UTF-8 `HANDOFF.md` covering its variants. Write `completed/vN/HANDOFF.md` for the new layout, separate from locked sources (retain the recorded layout for legacy projects). Start with **"Edit this file, save it, then tell your agent: I updated the handoff."** Populate it from the *verified cut*, not an empty template or the initial proposal:
 
 - **Changes for the next cut:** Leave space for plain-language requests. Explain that the user can also edit a setting, a script line or a scene below; no JSON, commands or timecodes are required.

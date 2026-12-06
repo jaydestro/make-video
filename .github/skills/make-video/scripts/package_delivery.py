@@ -3,9 +3,11 @@
 
 import argparse
 import hashlib
-import os
+import json
+import math
 from pathlib import Path
 import re
+import shutil
 import stat
 import sys
 import zipfile
@@ -97,7 +99,90 @@ def verify_bundle(path, expected_files):
                 raise ValueError(f"Bundle checksum mismatch: {name}")
 
 
-def build_bundle(completed_dir, qa_report, output=None, verification_report=None):
+def _output_summary(qa_report, files, bundle_path):
+    try:
+        report = json.loads(Path(qa_report).read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise ValueError("The QA report must be readable UTF-8 JSON") from error
+    if not isinstance(report, dict):
+        raise ValueError("The QA report must contain a JSON object")
+    status = report.get("status")
+    if not isinstance(status, str) or status not in {"Ready", "Needs review", "Blocked", "Incomplete"}:
+        status = "Unspecified"
+    measured = {}
+    outputs = report.get("outputs", [])
+    if not isinstance(outputs, list):
+        outputs = []
+    for output in outputs:
+        if not isinstance(output, dict):
+            continue
+        key = (output.get("orientation"), output.get("variant"))
+        if (not isinstance(key[0], str) or not ORIENTATION.fullmatch(key[0])
+                or not isinstance(key[1], str) or key[1] not in {"burned", "clean"}):
+            continue
+        fields = {}
+        for field in ("width", "height", "fps"):
+            value = output.get(field)
+            if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+                fields[field] = value
+        for field in ("duration_seconds", "integrated_lufs", "max_true_peak_dbtp"):
+            value = output.get(field)
+            if (isinstance(value, (int, float)) and not isinstance(value, bool)
+                    and math.isfinite(value)):
+                fields[field] = value
+        measured[key] = fields
+
+    outputs = []
+    for _, name in files:
+        path = Path(name)
+        if path.name != "video.mp4":
+            continue
+        orientation, variant = path.parts[-3:-1]
+        outputs.append({
+            "orientation": orientation,
+            "variant": variant,
+            **measured.get((orientation, variant), {}),
+        })
+    return {
+        "schema_version": 1,
+        "bundle_sha256": _sha256(bundle_path),
+        "bundle_size_bytes": bundle_path.stat().st_size,
+        "file_count": len(files),
+        "status": status,
+        "outputs": outputs,
+    }
+
+
+def _copy_for_pr(bundle, destination, summary):
+    destination = Path(destination)
+    if destination.name != "video-delivery.zip":
+        raise ValueError("The PR bundle must use the fixed name video-delivery.zip")
+    metadata = destination.with_suffix(".json")
+    for parent in (destination.parent, *destination.parent.parents):
+        if parent.exists() and parent.is_symlink():
+            raise ValueError("PR bundle path cannot contain a symlink")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if destination.exists() or destination.is_symlink() or metadata.exists() or metadata.is_symlink():
+        raise FileExistsError("Refusing to overwrite an existing PR bundle or metadata file")
+    if not destination.parent.is_dir() or destination.parent.is_symlink():
+        raise ValueError("PR bundle directory must already exist and cannot be a symlink")
+    created = []
+    try:
+        with bundle.open("rb") as source, destination.open("xb") as target:
+            created.append(destination)
+            shutil.copyfileobj(source, target)
+        with metadata.open("x", encoding="utf-8") as target:
+            created.append(metadata)
+            json.dump(summary, target, indent=2)
+            target.write("\n")
+    except Exception:
+        for path in created:
+            path.unlink(missing_ok=True)
+        raise
+    return destination, metadata
+
+
+def build_bundle(completed_dir, qa_report, output=None, verification_report=None, pr_copy=None):
     root = Path(completed_dir)
     files = collect_files(root, qa_report, verification_report)
     target = Path(output) if output is not None else root / "download-bundle.zip"
@@ -117,6 +202,11 @@ def build_bundle(completed_dir, qa_report, output=None, verification_report=None
                     checksums.append(f"{_sha256(source)}  {name}")
                 archive.writestr("SHA256SUMS.txt", "\n".join(checksums) + "\n")
         verify_bundle(target, files)
+        if pr_copy is not None:
+            if Path(pr_copy).resolve() == target.resolve():
+                raise ValueError("PR bundle path cannot be the ZIP's source path")
+            summary = _output_summary(qa_report, files, target)
+            _copy_for_pr(target, pr_copy, summary)
     except Exception:
         if created:
             target.unlink(missing_ok=True)
@@ -130,15 +220,22 @@ def main():
     parser.add_argument("--qa-report", required=True, type=Path)
     parser.add_argument("--verification-report", type=Path)
     parser.add_argument("--output", type=Path, help="Defaults to download-bundle.zip in completed-dir")
+    parser.add_argument(
+        "--pr-copy", type=Path,
+        help="Also stage a copy and output summary at the PR artifact path and its .json sibling",
+    )
     args = parser.parse_args()
     try:
         target = build_bundle(
-            args.completed_dir, args.qa_report, args.output, args.verification_report
+            args.completed_dir, args.qa_report, args.output, args.verification_report, args.pr_copy
         )
     except (OSError, ValueError, zipfile.BadZipFile) as error:
         parser.exit(1, f"package_delivery.py: {error}\n")
     print(f"Verified bundle: {target}")
     print(f"SHA-256: {_sha256(target)}")
+    if args.pr_copy is not None:
+        print(f"PR artifact staging copy: {args.pr_copy}")
+        print(f"PR output summary: {args.pr_copy.with_suffix('.json')}")
 
 
 if __name__ == "__main__":
