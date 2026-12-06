@@ -1,6 +1,6 @@
 ---
 name: make-video
-description: Check video readiness with a narrated proof, browse local or hosted voices, or create a narrated video from a topic, script, or public URL.
+description: Check video readiness with a narrated proof, browse local or hosted voices, or create a narrated video from a topic, script, or public URL. Use for guided interviews, quick URL renders, and revisions from an updated HANDOFF.md.
 license: MIT
 compatibility: A finished video requires permitted exportable narration and tools to render, inspect and deliver media files, either native host tools or a writable workspace with an encoder. Interviewing needs no media tools.
 ---
@@ -11,7 +11,7 @@ Install or attach this whole folder, including `references/` and `scripts/`. Wor
 
 ## Choose the mode before doing intake
 
-Read the user's request, not just slash-command arguments. A skill picker selection, `/make-video`, `$make-video`, and "use the make-video skill" all name this workflow. If the user points to this file directly, follow it in the current session. Strip the invocation or file reference and route the remaining intent once, before looking for an old project:
+Read the user's request, not just slash-command arguments. A skill picker selection, `/make-video`, `$make-video`, and "use the make-video skill" all name this workflow. If the user points you to this file directly, follow it in the current session. Strip the invocation or file reference and route the remaining intent once, before looking for an old project:
 
 | Request after selecting the skill | Action |
 | --- | --- |
@@ -65,7 +65,7 @@ Type `/make-video` alone to choose **Full interview** or **YOLO**, or name the m
 | Workspace preferences | `onboarding show defaults` / `onboarding save defaults: <preferences>` / `onboarding clear defaults` | View, save, or clear preferences for future videos here. Does not change existing cuts. |
 | Visual preferences | `theme-pack` / `theme-pack create [short/full]` | List themes or create one from a product name or full brand standards. |
 | Automatic, after the URL | `theme pack: <name or ID>` | Apply a visual theme to just this video; `neutral` opts out of saved branding. |
-| Browse before choosing a voice | `voices` / `voices more` / `voices <name or ID>` | Browse only; local Kokoro previews are not installed voices; Foundry choices depend on your model. |
+| Browse before choosing a voice | `voices` / `voices more` / `voices <name or ID>` | List, expand or look up voices for your chosen provider. Local Kokoro previews are not installed voices; Foundry choices depend on your model. |
 | Optional provider setup | `foundry` | Check Microsoft Foundry narration and hand missing setup to an authorized operator. Paid speech requires separate permission. |
 | Unfinished video | `resume <project>` | Continue where you left off. |
 | Delivered video | `update [path to HANDOFF.md]` (or `I updated the handoff`) | Make a revised cut from the edited handoff without replacing the original. |
