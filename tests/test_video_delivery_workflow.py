@@ -23,6 +23,7 @@ class VideoDeliveryWorkflow(unittest.TestCase):
             "retention-days: 90",
             "steps.upload.outputs.artifact-url",
             "<!-- make-video-delivery-bundle -->",
+            "import re",
             '"gh", "api"',
             "OUTPUT_DETAILS:",
         ):

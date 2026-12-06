@@ -214,6 +214,7 @@ jobs:
           python3 - <<'PY'
           import json
           import os
+          import re
           import subprocess
 
           marker = "<!-- make-video-delivery-bundle -->"
