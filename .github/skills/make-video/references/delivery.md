@@ -89,7 +89,30 @@ Freeze the reviewed brief on plan approval, before rendering; later edits to the
 
 ### Deliver from a cloud worker
 
-Return a clickable download link in the task or PR for the exact finished bundle, not a worker path or only a PR link. Use the host's downloadable artifact or an approved GitHub Actions artifact; mention sign-in/permissions and expiry when applicable. Use a branch or release attachment only when the user approved that repository's visibility and publishing the outputs there. Include the MP4s, SRT/WebVTT, thumbnails, QA and handoff; exclude secrets, runtime dependencies and private inputs not approved for that destination. Retrieve the uploaded file through its authorized link and verify the expected media and sidecars or hash before reporting delivery. If the host cannot publish or verify the download, report **Delivery blocked** and give a concrete operator step. A locally decoded MP4 on an ephemeral worker is not a handoff.
+Create one `download-bundle.zip` inside `completed/vN/` for every finished cut, using the allowlisted packager. For a Copilot agent-driven video attached to a PR, use the alternative staging command below instead of running this command first:
+
+```sh
+python <skill>/scripts/package_delivery.py \
+  --completed-dir completed/vN \
+  --qa-report work/vN/qa-report.json \
+  --verification-report work/vN/verification.json
+```
+
+The packager includes each rendered orientation/caption variant's MP4, SRT, WebVTT and thumbnail, plus the editable handoff, transcript, poster, alt text and QA/verification reports. It excludes the as-delivered handoff snapshot, source media, runtime dependencies and other project files. It writes a SHA-256 manifest and verifies ZIP integrity, exact file membership and payload hashes. Before packaging, complete the output secret/content review; after packaging, scan the bundle when the host supports it and verify its archive hash. A bundle containing a missing or unverified required output is not a completed delivery.
+
+Return a clickable download link to this exact verified ZIP in the task or PR, not a worker path or only a PR link. Use the host's downloadable artifact or an approved GitHub Actions artifact; mention sign-in/permissions and expiry when applicable. Upload only through an authorized host route, and retrieve the artifact through its authorized link to verify the archive hash before reporting delivery. Use a branch or release attachment only when the user approved that repository's visibility and publishing the outputs there. If the host cannot create or verify an accessible download, report **Delivery blocked**, provide the copyable local ZIP path when it is available, and state the concrete operator step needed to publish an artifact. A locally decoded MP4 or a ZIP on an ephemeral worker is not a handoff.
+
+For **every Copilot agent-driven video generation attached to a PR**, create the bundle and stage its verified copy and generated output summary in one invocation, instead of the command above, at the fixed paths watched by `.github/workflows/video-delivery.yml`:
+
+```sh
+python <skill>/scripts/package_delivery.py \
+  --completed-dir completed/vN \
+  --qa-report work/vN/qa-report.json \
+  --verification-report work/vN/verification.json \
+  --pr-copy artifacts/video-delivery.zip
+```
+
+Commit and push both `artifacts/video-delivery.zip` and `artifacts/video-delivery.json` to the PR branch. The workflow validates the archive and summary, uploads the ZIP as a 90-day GitHub Actions artifact, and creates or updates one PR comment with its download URL, checksum, review status, formats, and measured output details. Wait for the workflow to succeed, confirm the comment URL and artifact checksum, and then remove the temporary `artifacts/` staging files from the PR branch so the binary is not merged into source. The Actions artifact remains available from its run and the PR comment. This automatic route requires the workflow to exist on the repository's base branch, a same-repository PR, and Actions artifact access; until those conditions are met, do not claim the output is downloadable.
 
 Every **completed delivery**, including YOLO and revisions, also needs one UTF-8 `HANDOFF.md` covering its variants. Write `completed/vN/HANDOFF.md` for the new layout, separate from locked sources (retain the recorded layout for legacy projects). Start with **"Edit this file, save it, then tell your agent: I updated the handoff."** Populate it from the *verified cut*, not an empty template or the initial proposal:
 

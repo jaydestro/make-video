@@ -1,0 +1,263 @@
+name: Video delivery bundle
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+    paths:
+      - 'artifacts/video-delivery.zip'
+      - 'artifacts/video-delivery.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: video-delivery-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Detect the staged bundle
+        id: bundle
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import stat
+
+          paths = [Path("artifacts/video-delivery.zip"), Path("artifacts/video-delivery.json")]
+          present = [path.exists() for path in paths]
+          if any(present) and not all(present):
+              raise SystemExit("Both the video ZIP and its output summary must be present")
+          if all(present):
+              for path in paths:
+                  if not stat.S_ISREG(path.lstat().st_mode):
+                      raise SystemExit("PR bundle inputs must be regular files")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"present={str(all(present)).lower()}\n")
+          PY
+
+      - name: Validate bundle and generated output summary
+        id: validate
+        if: steps.bundle.outputs.present == 'true'
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import math
+          import os
+          from pathlib import Path, PurePosixPath
+          import re
+          import stat
+          import zipfile
+
+          archive_path = Path("artifacts/video-delivery.zip")
+          metadata_path = Path("artifacts/video-delivery.json")
+          digest = hashlib.sha256()
+          with archive_path.open("rb") as source:
+              for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                  digest.update(chunk)
+          metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+          if not isinstance(metadata, dict) or metadata.get("schema_version") != 1:
+              raise SystemExit("Unsupported video delivery metadata")
+          if digest.hexdigest() != metadata.get("bundle_sha256"):
+              raise SystemExit("Bundle SHA-256 does not match the output summary")
+          if (not isinstance(metadata.get("bundle_size_bytes"), int)
+                  or isinstance(metadata["bundle_size_bytes"], bool)
+                  or metadata["bundle_size_bytes"] <= 0
+                  or archive_path.stat().st_size != metadata["bundle_size_bytes"]):
+              raise SystemExit("Bundle size does not match the output summary")
+          if (not isinstance(metadata.get("status"), str)
+                  or metadata["status"] not in {"Ready", "Needs review", "Blocked", "Incomplete", "Unspecified"}):
+              raise SystemExit("Invalid video review status")
+
+          with zipfile.ZipFile(archive_path) as bundle:
+              infos = bundle.infolist()
+              names = [info.filename for info in infos]
+              if bundle.testzip() is not None or len(names) != len(set(names)):
+                  raise SystemExit("ZIP integrity or entry uniqueness check failed")
+              for info in infos:
+                  name = info.filename
+                  path = PurePosixPath(name)
+                  mode = info.external_attr >> 16
+                  if (path.is_absolute() or "\\" in name or ".." in path.parts
+                          or info.is_dir() or stat.S_ISLNK(mode)):
+                      raise SystemExit("Unsafe ZIP entry path")
+              manifest_name = "SHA256SUMS.txt"
+              if names.count(manifest_name) != 1:
+                  raise SystemExit("ZIP is missing its checksum manifest")
+              entries = set(names) - {manifest_name}
+              checksums = {}
+              for line in bundle.read(manifest_name).decode("utf-8").splitlines():
+                  match = re.fullmatch(r"([0-9a-f]{64})  ([A-Za-z0-9_./-]+)", line)
+                  if not match or match.group(2) in checksums:
+                      raise SystemExit("Invalid checksum manifest")
+                  checksums[match.group(2)] = match.group(1)
+              if set(checksums) != entries:
+                  raise SystemExit("Checksum manifest does not describe the ZIP contents")
+              for name in entries:
+                  member_digest = hashlib.sha256()
+                  with bundle.open(name) as member:
+                      for chunk in iter(lambda: member.read(1024 * 1024), b""):
+                          member_digest.update(chunk)
+                  if member_digest.hexdigest() != checksums[name]:
+                      raise SystemExit(f"Checksum mismatch: {name}")
+              shared = {
+                  "HANDOFF.md", "transcript.txt", "poster.jpg", "alt-text.txt",
+                  "QA/qa-report.json",
+              }
+              if not shared.issubset(entries):
+                  raise SystemExit("The ZIP is missing required viewer files")
+              if (not isinstance(metadata.get("file_count"), int)
+                      or isinstance(metadata["file_count"], bool)
+                      or metadata["file_count"] != len(entries)):
+                  raise SystemExit("Bundle file count does not match the output summary")
+              if entries - shared - {"QA/verification.json"} == set():
+                  raise SystemExit("The ZIP is missing its video variants")
+              allowed = shared | {"QA/verification.json"}
+              variant_files = {"video.mp4", "captions.srt", "captions.vtt", "thumbnail.jpg"}
+              variant_entries = {}
+              for name in entries - allowed:
+                  match = re.fullmatch(
+                      r"([a-z0-9][a-z0-9_-]{0,31})/(burned|clean)/(video\.mp4|captions\.srt|captions\.vtt|thumbnail\.jpg)",
+                      name,
+                  )
+                  if not match:
+                      raise SystemExit(f"Unexpected file in delivery ZIP: {name}")
+                  prefix = f"{match.group(1)}/{match.group(2)}"
+                  variant_entries.setdefault(prefix, set()).add(match.group(3))
+              if not variant_entries or any(files != variant_files for files in variant_entries.values()):
+                  raise SystemExit("Each included video variant must have its MP4, captions and thumbnail")
+              if not entries.issubset(allowed | {
+                  f"{prefix}/{name}" for prefix in variant_entries for name in variant_files
+              }):
+                  raise SystemExit("The ZIP contains unapproved files")
+              video_entries = {
+                  name for name in entries
+                  if len(PurePosixPath(name).parts) == 3
+                  and PurePosixPath(name).parts[-1] == "video.mp4"
+                  and PurePosixPath(name).parts[-2] in {"burned", "clean"}
+              }
+              outputs = metadata.get("outputs")
+              if not isinstance(outputs, list) or not outputs:
+                  raise SystemExit("No video outputs are listed in the PR summary")
+              listed = set()
+              output_lines = []
+              for output in outputs:
+                  if not isinstance(output, dict):
+                      raise SystemExit("Invalid output metadata")
+                  orientation = output.get("orientation")
+                  variant = output.get("variant")
+                  if (not isinstance(orientation, str)
+                          or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,31}", orientation)
+                          or not isinstance(variant, str)
+                          or variant not in {"burned", "clean"}):
+                      raise SystemExit("Invalid output variant")
+                  entry = f"{orientation}/{variant}/video.mp4"
+                  if entry not in video_entries or entry in listed:
+                      raise SystemExit("Output summary does not match the bundled video files")
+                  listed.add(entry)
+                  details = []
+                  width, height, fps = (output.get(key) for key in ("width", "height", "fps"))
+                  if all(isinstance(value, int) and not isinstance(value, bool) and value > 0
+                         for value in (width, height, fps)):
+                      details.append(f"{width}×{height}, {fps} fps")
+                  duration = output.get("duration_seconds")
+                  if isinstance(duration, (int, float)) and not isinstance(duration, bool):
+                      details.append(f"{duration:.3f} s")
+                  loudness = output.get("integrated_lufs")
+                  peak = output.get("max_true_peak_dbtp")
+                  if all(isinstance(value, (int, float)) and not isinstance(value, bool)
+                         and math.isfinite(value)
+                         for value in (loudness, peak)):
+                      details.append(f"{loudness:.2f} LUFS / {peak:.2f} dBTP")
+                  suffix = f" — {', '.join(details)}" if details else ""
+                  output_lines.append(f"- `{entry}`{suffix}")
+              if listed != video_entries:
+                  raise SystemExit("Some bundled videos are missing from the PR summary")
+
+          delimiter = "VIDEO_DELIVERY_" + digest.hexdigest()
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"details<<{delimiter}\n")
+              output.write("\n".join(output_lines) + "\n")
+              output.write(f"{delimiter}\n")
+              output.write(f"status={metadata['status']}\n")
+              output.write(f"sha256={metadata['bundle_sha256']}\n")
+          PY
+
+      - name: Upload downloadable video bundle
+        id: upload
+        if: steps.bundle.outputs.present == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: video-delivery-pr-${{ github.event.pull_request.number }}
+          path: artifacts/video-delivery.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Add or update the PR delivery comment
+        if: steps.bundle.outputs.present == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+          OUTPUT_DETAILS: ${{ steps.validate.outputs.details }}
+          REVIEW_STATUS: ${{ steps.validate.outputs.status }}
+          BUNDLE_SHA256: ${{ steps.validate.outputs.sha256 }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+
+          marker = "<!-- make-video-delivery-bundle -->"
+          url = os.environ["ARTIFACT_URL"]
+          if not re.fullmatch(
+                  r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+/artifacts/[0-9]+",
+                  url):
+              raise SystemExit("GitHub did not return a valid artifact URL")
+          body = "\n".join([
+              marker,
+              "## Video delivery bundle",
+              "",
+              f"[Download the verified ZIP bundle]({url})",
+              "",
+              f"- Review status: **{os.environ['REVIEW_STATUS']}**",
+              f"- SHA-256: `{os.environ['BUNDLE_SHA256']}`",
+              "- The bundle contains the finished video variants, captions, thumbnails, transcript, handoff and QA evidence.",
+              "- Artifact access follows repository permissions; this download expires after 90 days.",
+              "",
+              "### Outputs",
+              os.environ["OUTPUT_DETAILS"],
+          ])
+          repository = os.environ["GITHUB_REPOSITORY"]
+          pr = os.environ["PR_NUMBER"]
+          comments = json.loads(subprocess.check_output([
+              "gh", "api", "--paginate", "--slurp",
+              f"repos/{repository}/issues/{pr}/comments?per_page=100",
+          ], text=True))
+          existing = None
+          for page in comments:
+              for comment in page:
+                  if (comment.get("user", {}).get("login") == "github-actions[bot]"
+                          and marker in comment.get("body", "")):
+                      existing = comment["id"]
+          endpoint = (f"repos/{repository}/issues/comments/{existing}" if existing
+                      else f"repos/{repository}/issues/{pr}/comments")
+          method = "PATCH" if existing else "POST"
+          subprocess.run([
+              "gh", "api", "--method", method, endpoint, "-f", f"body={body}",
+          ], check=True, stdout=subprocess.DEVNULL)
+          PY
