@@ -33,14 +33,17 @@ class VideoDeliveryWorkflow(unittest.TestCase):
             with self.subTest(required=required):
                 self.assertIn(required, workflow)
 
-    def test_delivery_instructions_require_link_and_output_comment(self):
+    def test_delivery_instructions_use_direct_pr_comment_attachment(self):
         delivery = DELIVERY.read_text(encoding="utf-8")
-        self.assertIn("--pr-copy artifacts/video-delivery.zip", delivery)
-        self.assertIn("use the alternative staging command below instead", delivery)
-        self.assertIn("in one invocation, instead of the command above", delivery)
-        self.assertIn("creates or updates one PR comment", delivery)
-        self.assertIn("confirm the comment URL and artifact checksum", delivery)
-        self.assertIn("remove the temporary `artifacts/` staging files", delivery)
+        self.assertIn("attach the verified ZIP directly to a PR comment", delivery)
+        self.assertIn("Do not commit the ZIP or output summary", delivery)
+        self.assertIn("do not require or wait for `.github/workflows/video-delivery.yml`", delivery)
+        self.assertIn("comparing its SHA-256 with the package manifest", delivery)
+        self.assertNotIn("alternative staging command", delivery)
+
+        skill = (ROOT / ".github/skills/make-video/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("attach it directly to a PR comment", skill)
+        self.assertIn("Do not commit the ZIP to the repository or require the video-delivery Actions workflow", skill)
 
 
 if __name__ == "__main__":

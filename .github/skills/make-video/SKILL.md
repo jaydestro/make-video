@@ -1,6 +1,6 @@
 ---
 name: make-video
-description: Check video readiness with a narrated proof, browse local or hosted voices, or create a narrated video from a topic, script, or public URL. Use for guided interviews, quick URL renders, and revisions from an updated HANDOFF.md.
+description: Check video readiness with a narrated proof, browse local or hosted voices, or create a narrated video from a topic, script, or public URL.
 license: MIT
 compatibility: A finished video requires permitted exportable narration and tools to render, inspect and deliver media files, either native host tools or a writable workspace with an encoder. Interviewing needs no media tools.
 ---
@@ -11,7 +11,7 @@ Install or attach this whole folder, including `references/` and `scripts/`. Wor
 
 ## Choose the mode before doing intake
 
-Read the user's request, not just slash-command arguments. A skill picker selection, `/make-video`, `$make-video`, and "use the make-video skill" all name this workflow. If the user points you to this file directly, follow it in the current session. Strip the invocation or file reference and route the remaining intent once, before looking for an old project:
+Read the user's request, not just slash-command arguments. A skill picker selection, `/make-video`, `$make-video`, and "use the make-video skill" all name this workflow. If the user points to this file directly, follow it in the current session. Strip the invocation or file reference and route the remaining intent once, before looking for an old project:
 
 | Request after selecting the skill | Action |
 | --- | --- |
@@ -44,7 +44,7 @@ Use the tools exposed in **this session**. No particular editor, shell, plugin o
 
 If a stage is unavailable, complete independent stages with the resources present. For example, return a valid voice file even if this session cannot encode video; if it cannot synthesize, return the script, delivery direction, pronunciation notes and storyboard without inventing timings. Package these and the resume step as a downloadable workspace artifact when possible, or provide the text in chat if files are unavailable. For hosted deliveries lead with accessible artifact links rather than a path on an ephemeral runner; for a local checkout give copyable native paths. Do not upload to another service or call a partial result a finished video.
 
-For every Copilot agent-driven video generation attached to a PR, create the verified delivery ZIP and stage it with its output summary as described in [delivery](references/delivery.md#deliver-from-a-cloud-worker). Wait for the video-delivery workflow to upload it and post the PR comment containing the download URL and output details. Verify the artifact URL and checksum before sharing them; if the workflow is unavailable or fails, report delivery as blocked rather than leaving the user to find files in the workspace.
+For every Copilot agent-driven video generation attached to a PR, create the verified delivery ZIP as described in [delivery](references/delivery.md#deliver-from-a-cloud-worker), then attach it directly to a PR comment and share GitHub's generated download link there. Verify the downloaded attachment against the ZIP checksum before reporting delivery. Do not commit the ZIP to the repository or require the video-delivery Actions workflow. If this host cannot attach the ZIP to a PR comment, report delivery as blocked and provide the local path and the operator step needed to attach it.
 
 ## Keyword glossary
 
@@ -65,7 +65,7 @@ Type `/make-video` alone to choose **Full interview** or **YOLO**, or name the m
 | Workspace preferences | `onboarding show defaults` / `onboarding save defaults: <preferences>` / `onboarding clear defaults` | View, save, or clear preferences for future videos here. Does not change existing cuts. |
 | Visual preferences | `theme-pack` / `theme-pack create [short/full]` | List themes or create one from a product name or full brand standards. |
 | Automatic, after the URL | `theme pack: <name or ID>` | Apply a visual theme to just this video; `neutral` opts out of saved branding. |
-| Browse before choosing a voice | `voices` / `voices more` / `voices <name or ID>` | List, expand or look up voices for your chosen provider. Local Kokoro previews are not installed voices; Foundry choices depend on your model. |
+| Browse before choosing a voice | `voices` / `voices more` / `voices <name or ID>` | Browse only; local Kokoro previews are not installed voices; Foundry choices depend on your model. |
 | Optional provider setup | `foundry` | Check Microsoft Foundry narration and hand missing setup to an authorized operator. Paid speech requires separate permission. |
 | Unfinished video | `resume <project>` | Continue where you left off. |
 | Delivered video | `update [path to HANDOFF.md]` (or `I updated the handoff`) | Make a revised cut from the edited handoff without replacing the original. |
