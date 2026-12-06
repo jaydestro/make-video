@@ -47,7 +47,7 @@ If the worker is not ready, give its owner these steps in order, omitting any al
 
 1. Verify the runner's writable workspace and encoder. The standard route needs FFmpeg/ffprobe with libass, H.264/AAC and a font that covers the captions. A verified native encoder is also valid.
 2. For **local Kokoro**, stage 64-bit Python 3.13, the hash-locked runtime, and the two checksum-verified model/voice-bank files using the [local setup recipe](../examples/voices/README.md) in an approved runner image or [Copilot setup workflow](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/customize-the-agent-environment). Don't install Azure CLI, the Speech SDK, or other remote voice tools for this route. For **remote Foundry**, configure the worker's own authorized Entra identity or connector and verify the exact supported speech resource; never copy laptop credentials to the worker.
-3. Re-run the same job after setup. The issue request authorizes a local five-second speech-and-render proof before the requested full take. Request downloadable video and caption artifacts; do not publish private inputs or outputs to a public repository.
+3. Re-run the same job after setup. For Copilot issue YOLO only, the issue request authorizes a local five-second speech-and-render proof before the requested full take. For other jobs, use only a separately authorized proof for the selected narration route. Request downloadable video and caption artifacts; do not publish private inputs or outputs to a public repository.
 
 | Narration route | Setup and verification |
 | --- | --- |
