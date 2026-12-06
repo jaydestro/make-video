@@ -2,6 +2,10 @@
 
 Version numbers below refer to published Claude Code plugin releases unless marked unreleased. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
+## 1.4.0 (unreleased)
+
+- Package every completed video delivery as a verified ZIP with its exports, captions, thumbnails, handoff and QA evidence, then provide an authorized downloadable artifact link.
+
 ## 1.3.1 (unreleased)
 
 - Let YOLO video jobs assigned to GitHub Copilot from an issue complete the local narration proof and full take without an interactive consent prompt. Other flows still require separate authorization.
