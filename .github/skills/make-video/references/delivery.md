@@ -79,7 +79,7 @@ Release as **Ready** only when required checks pass. On failure, repair the affe
 
 #### Freeze the interview brief
 
-Link the saved theme-pack snapshot from the rebuild brief when one was used.
+Link the saved theme-pack snapshot from the rebuild brief when one was used. For the Cosmos DB pack, include the resolved light or dark appearance so a later revision can reproduce it.
 
 For a guided video, turn the working `brief.json` into a human-readable `assets/vN/BRIEF.md` for final plan review. Include the audience, intended takeaway and CTA, source material, agreed story and creative choices, languages, formats and caption treatments. Distinguish user requirements from delegated choices. Link by relative path to this version's exact script, storyboard, original inputs, recorded audio, timings, scene sources and `plan.json`, as applicable. Never rely on chat history, the current drop folder or a mutable URL to recover a locked input.
 

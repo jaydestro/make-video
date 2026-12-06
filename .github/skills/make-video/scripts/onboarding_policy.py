@@ -20,6 +20,7 @@ PREFERENCE_FIELDS = frozenset({
     "visualRoute",
     "visualModel",
     "themePack",
+    "cosmosAppearance",
     "yoloThemeSource",
     "orientation",
     "narrationLanguage",
@@ -120,8 +121,11 @@ def _preferences(values):
     unexpected = set(values or {}) - PREFERENCE_FIELDS
     if unexpected:
         raise ValueError(f"Not a workspace preference: {', '.join(sorted(unexpected))}")
-    return {name: value for name, value in (values or {}).items()
-            if value is not None}
+    preferences = {name: value for name, value in (values or {}).items()
+                   if value is not None}
+    if "cosmosAppearance" in preferences and preferences["cosmosAppearance"] not in ("light", "dark"):
+        raise ValueError("cosmosAppearance must be 'light' or 'dark'")
+    return preferences
 
 
 def _drop_incompatible_choices(saved, explicit):
@@ -184,8 +188,8 @@ def _has_onboarding_marker(marker):
 def plan_video(mode, source_url, profile, overrides=None, per_project_consent=None,
                setup_declined=False, existing_brief=None, requested_actions=None,
                *, onboarding_marker=None, session_setup_complete=False,
-               copilot_issue_assignment=False):
-    """Plan one project using host-supplied completion, not inferred readiness."""
+               copilot_issue_assignment=False, verified_primary_subject=None):
+    """Plan one project using host-supplied completion and a subject verified during intake."""
     if mode not in {"interview", "yolo", "revision"}:
         raise ValueError(f"Unknown video mode: {mode}")
     if mode == "revision" and existing_brief is None:
@@ -228,6 +232,22 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
     onboarding_required = (mode != "revision"
                            and not workspace_complete
                            and not session_complete)
+    if (not onboarding_required and mode != "revision"
+            and verified_primary_subject == "Azure Cosmos DB"
+            and sources.get("themePack") == "skill-default"):
+        values["themePack"] = "azure-cosmos-db"
+        sources["themePack"] = "subject-default"
+    ask_cosmos_appearance = False
+    if values.get("themePack") != "azure-cosmos-db":
+        values.pop("cosmosAppearance", None)
+        sources.pop("cosmosAppearance", None)
+    elif not onboarding_required and "cosmosAppearance" not in values:
+        if mode == "interview":
+            ask_cosmos_appearance = True
+        elif mode == "yolo" or (mode == "revision" and existing_brief.get("themePack") != "azure-cosmos-db"):
+            values["cosmosAppearance"] = "dark"
+            sources["cosmosAppearance"] = "theme-default"
+        # Older Cosmos briefs have no appearance field: keep their frozen look.
     setup_invoked = onboarding_required and not setup_declined
     setup_offer = "workspace-or-this-video" if setup_invoked else None
     if route in REMOTE_SPEECH_ROUTES:
@@ -265,6 +285,7 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
         "urlOnlyYolo": url_only_yolo,
         "resolvedPreferences": values,
         "preferenceSources": sources,
+        "askCosmosAppearance": ask_cosmos_appearance,
         "speechRoute": route,
         "onboardingRequired": onboarding_required,
         "setupOffer": setup_offer,

@@ -82,6 +82,8 @@ Resolve links relative to this installed folder. Read the applicable procedures 
 
 The [worked example](references/examples.md) illustrates the contract; its topic, timing and creative choices are not defaults. Apply the gate to the actual encoded deliverables in every mode. A delegated choice is not user approval. Report a failed measurement as failed, and an unavailable check as unverified. Neither qualifies as Ready.
 
+Before storyboarding a new video, resolve the [visual theme](references/theme-packs.md#apply-the-theme) from the user's choices and the established subject. For Microsoft service diagrams, check the [official icon sources and permitted placements](references/microsoft-service-icons.md); a theme choice is not permission to download anything.
+
 ## Final gate
 
 Run the [viewer test](references/visuals.md#viewer-test-before-the-full-render) on the actual shots. Also check the spoken opening and ending, a pronunciation-sensitive passage and two word changes in each burned orientation. Technical stream checks alone cannot clear these editorial gates.
