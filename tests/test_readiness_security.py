@@ -675,6 +675,61 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         self.assertEqual(plan["protectedActions"], ["synthesize"])
         self.assertNotIn("invoke-onboarding", plan["actions"])
 
+    def test_copilot_issue_yolo_uses_local_and_casts_without_saved_speech_settings(self):
+        for route in ("foundry", "local"):
+            with self.subTest(saved_route=route):
+                profile = {
+                    "speechRoute": route, "speechModel": "previous-model",
+                    "voice": "previous-voice", "orientation": "portrait",
+                }
+                plan = onboarding_policy.plan_video(
+                    "yolo", "https://example.com/article", profile,
+                    copilot_issue_assignment=True, onboarding_marker=self.MARKER,
+                    per_project_consent={"synthesize", "sendText"},
+                    requested_actions={"synthesize", "sendText"})
+                self.assertEqual(plan["speechRoute"], "local")
+                settings = plan["resolvedPreferences"]
+                self.assertEqual(settings["speechModel"], "kokoro")
+                self.assertEqual(settings["voice"], "auto")
+                self.assertEqual(settings["orientation"], "portrait")
+                self.assertEqual(plan["protectedActions"], ["synthesize"])
+                self.assertEqual(plan["blockedActions"], ["sendText"])
+                self.assertEqual(profile["speechRoute"], route)
+                self.assertEqual(profile["voice"], "previous-voice")
+
+    def test_copilot_issue_yolo_preserves_named_voice_without_bypassing_gates(self):
+        for setup_complete, consent in ((False, {"synthesize"}), (True, set()),
+                                        (True, {"synthesize"})):
+            with self.subTest(setup_complete=setup_complete, consent=consent):
+                plan = onboarding_policy.plan_video(
+                    "yolo", "https://example.com/article", {}, overrides={"voice": "af_bella"},
+                    copilot_issue_assignment=True, session_setup_complete=setup_complete,
+                    per_project_consent=consent, requested_actions={"synthesize"})
+                self.assertEqual(plan["speechRoute"], "local")
+                self.assertEqual(plan["resolvedPreferences"]["voice"], "af_bella")
+                self.assertEqual(plan["preferenceSources"]["voice"], "per-video")
+                self.assertEqual(plan["onboardingRequired"], not setup_complete)
+                if setup_complete and consent:
+                    self.assertEqual(plan["protectedActions"], ["synthesize"])
+                else:
+                    self.assertEqual(plan["blockedActions"], ["synthesize"])
+
+    def test_copilot_issue_yolo_rejects_other_routes_without_changing_other_modes(self):
+        profile = {"speechRoute": "foundry", "voice": "alloy"}
+        for route in ("foundry", "azure-speech", "recording", "none"):
+            with self.subTest(route=route):
+                with self.assertRaisesRegex(ValueError, "requires local narration"):
+                    onboarding_policy.plan_video(
+                        "yolo", "https://example.com/article", profile,
+                        overrides={"speechRoute": route}, copilot_issue_assignment=True)
+        for mode in ("interview", "revision"):
+            with self.subTest(mode=mode):
+                plan = onboarding_policy.plan_video(
+                    mode, None, profile, existing_brief=profile if mode == "revision" else None,
+                    copilot_issue_assignment=True)
+                self.assertEqual(plan["speechRoute"], "foundry")
+                self.assertEqual(plan["resolvedPreferences"]["voice"], "alloy")
+
     def test_one_off_setup_unlocks_only_current_chat_and_preserves_overrides(self):
         profile = {"speechRoute": "foundry", "speechModel": "saved-model"}
         plan = onboarding_policy.plan_video(
