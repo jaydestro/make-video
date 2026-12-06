@@ -89,7 +89,7 @@ Freeze the reviewed brief on plan approval, before rendering; later edits to the
 
 ### Deliver from a cloud worker
 
-Create one `download-bundle.zip` inside `completed/vN/` for every finished cut, using the allowlisted packager. For a Copilot agent-driven video attached to a PR, use the alternative staging command below instead of running this command first:
+Create one `download-bundle.zip` inside `completed/vN/` for every finished cut, using the allowlisted packager:
 
 ```sh
 python <skill>/scripts/package_delivery.py \
@@ -100,19 +100,9 @@ python <skill>/scripts/package_delivery.py \
 
 The packager includes each rendered orientation/caption variant's MP4, SRT, WebVTT and thumbnail, plus the editable handoff, transcript, poster, alt text and QA/verification reports. It excludes the as-delivered handoff snapshot, source media, runtime dependencies and other project files. It writes a SHA-256 manifest and verifies ZIP integrity, exact file membership and payload hashes. Before packaging, complete the output secret/content review; after packaging, scan the bundle when the host supports it and verify its archive hash. A bundle containing a missing or unverified required output is not a completed delivery.
 
-Return a clickable download link to this exact verified ZIP in the task or PR, not a worker path or only a PR link. Use the host's downloadable artifact or an approved GitHub Actions artifact; mention sign-in/permissions and expiry when applicable. Upload only through an authorized host route, and retrieve the artifact through its authorized link to verify the archive hash before reporting delivery. Use a branch or release attachment only when the user approved that repository's visibility and publishing the outputs there. If the host cannot create or verify an accessible download, report **Delivery blocked**, provide the copyable local ZIP path when it is available, and state the concrete operator step needed to publish an artifact. A locally decoded MP4 or a ZIP on an ephemeral worker is not a handoff.
+Return a clickable download link to this exact verified ZIP in the task or PR, not a worker path or only a PR link. Use an authorized, downloadable host attachment; mention sign-in/permissions and expiry when applicable. Retrieve the file through its authorized link and verify the archive hash before reporting delivery. Use a branch or release attachment only when the user approved that repository's visibility and publishing the outputs there. If the host cannot create or verify an accessible download, report **Delivery blocked**, provide the copyable local ZIP path when it is available, and state the concrete operator step needed to publish an artifact. A locally decoded MP4 or a ZIP on an ephemeral worker is not a handoff.
 
-For **every Copilot agent-driven video generation attached to a PR**, create the bundle and stage its verified copy and generated output summary in one invocation, instead of the command above, at the fixed paths watched by `.github/workflows/video-delivery.yml`:
-
-```sh
-python <skill>/scripts/package_delivery.py \
-  --completed-dir completed/vN \
-  --qa-report work/vN/qa-report.json \
-  --verification-report work/vN/verification.json \
-  --pr-copy artifacts/video-delivery.zip
-```
-
-Commit and push both `artifacts/video-delivery.zip` and `artifacts/video-delivery.json` to the PR branch. The workflow validates the archive and summary, uploads the ZIP as a 90-day GitHub Actions artifact, and creates or updates one PR comment with its download URL, checksum, review status, formats, and measured output details. Wait for the workflow to succeed, confirm the comment URL and artifact checksum, and then remove the temporary `artifacts/` staging files from the PR branch so the binary is not merged into source. The Actions artifact remains available from its run and the PR comment. This automatic route requires the workflow to exist on the repository's base branch, a same-repository PR, and Actions artifact access; until those conditions are met, do not claim the output is downloadable.
+For **every Copilot agent-driven video generation attached to a PR**, attach the verified ZIP directly to a PR comment using GitHub's comment composer. Add a concise comment identifying the video variants, review status, measured output details, and SHA-256; use the generated attachment URL as the download link. GitHub supports ZIP attachments in issue and pull request comments up to 25 MB; see [GitHub's file-attachment limits](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/attaching-files). Verify the attached file by downloading it and comparing its SHA-256 with the package manifest before sharing the link. Do not commit the ZIP or output summary to the repository and do not require or wait for `.github/workflows/video-delivery.yml`. If the host cannot upload a ZIP attachment or verify the downloaded file, report **Delivery blocked** and give the operator the local ZIP path and the step to attach it from GitHub's PR comment composer.
 
 Every **completed delivery**, including YOLO and revisions, also needs one UTF-8 `HANDOFF.md` covering its variants. Write `completed/vN/HANDOFF.md` for the new layout, separate from locked sources (retain the recorded layout for legacy projects). Start with **"Edit this file, save it, then tell your agent: I updated the handoff."** Populate it from the *verified cut*, not an empty template or the initial proposal:
 

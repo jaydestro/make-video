@@ -2,10 +2,14 @@
 
 Version numbers below refer to published Claude Code plugin releases unless marked unreleased. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
+## 1.4.1 (unreleased)
+
+- Attach verified Copilot video ZIPs directly to PR comments; do not require an Actions workflow or commit delivery archives to the repository.
+
 ## 1.4.0 (unreleased)
 
-- Package every completed video delivery as a verified ZIP; for Copilot PR videos, upload it as a GitHub Actions artifact and add a PR comment with its download link and output details.
-- Verify large ZIP members in bounded memory, document one-step PR staging, and publish the original ZIP without superseded runs overwriting its PR link.
+- Package every completed video delivery as a verified ZIP and return a PR comment download link for Copilot deliveries.
+- Verify large ZIP members in bounded memory.
 
 ## 1.3.1 (unreleased)
 
