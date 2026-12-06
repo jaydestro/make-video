@@ -7,3 +7,11 @@ Use the user's request as the input; no slash command is necessary. Assign
 subagents as directed by the skill, without asking the user to start them.
 The example renderer is a fixed demo, not a substitute for producing the requested
 video.
+
+## Claude plugin release check
+
+Before finishing a change to the shipped skill (including its Markdown), the
+plugin manifest, or `LICENSE`, check the full diff against the current PR base.
+Apply one appropriate version increment per PR and record user-visible changes
+in `CHANGELOG.md`. Run the [local release check](docs/releases.md#cut-a-release)
+before pushing; project documentation outside the package does not need a bump.
