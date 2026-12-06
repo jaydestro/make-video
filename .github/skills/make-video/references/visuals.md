@@ -22,6 +22,8 @@ Inspect the opening, middle and ending side by side, then play the hardest trans
 
 Apply the [selected theme pack](theme-packs.md#apply-the-theme) to the actual shots and thumbnails. Use it for visual consistency, not as a storyboard or permission to add marks. Use the actual allowed logo and font assets; review the final frames for their lettering, contrast and exclusions.
 
+**Microsoft service diagrams:** Prefer the [official icon for each depicted service](microsoft-service-icons.md) even when it is a supporting component rather than the main subject. This is a diagram convention, not a reason to theme the whole video. Honor a no-marks request; choosing an explicitly unbranded theme uses plain labels.
+
 In the plan, name two cues from the source or interview and translate them into decisions a renderer can implement. A cook teaching doneness might call for warm light, close texture and an unhurried reveal. A developer checking an installation needs crisp command text and a pause on the returned version. Match the narrator to that situation: a colleague guiding one person at a keyboard, not an announcer introducing each slide. In guided mode honor the user's direction; in YOLO make the choice without asking.
 
 - **Color:** Choose a background, a readable foreground and a restrained accent with a consistent job, such as identifying the active control. Reserve yellow for the spoken-word highlight by default. Check text against the actual frame beneath it, including the brightest footage; do not rely on hue alone to distinguish a warning from success.

@@ -638,6 +638,89 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         self.assertNotIn("visualModel", plan["resolvedPreferences"])
         self.assertEqual(plan["resolvedPreferences"]["speechModel"], "MAI-Voice-2")
 
+    def test_cosmos_subject_default_is_not_a_url_rule_or_permission(self):
+        profile = {"speechRoute": "local"}
+        for mode in ("interview", "yolo"):
+            with self.subTest(mode=mode):
+                url = "https://example.com/article" if mode == "yolo" else None
+                plan = onboarding_policy.plan_video(
+                    mode, url, profile, verified_primary_subject="Azure Cosmos DB",
+                    onboarding_marker=self.MARKER, requested_actions={"synthesize"})
+                self.assertEqual(plan["resolvedPreferences"]["themePack"], "azure-cosmos-db")
+                self.assertEqual(plan["preferenceSources"]["themePack"], "subject-default")
+                self.assertEqual(plan["blockedActions"], ["synthesize"])
+        self.assertNotIn("themePack", profile)
+        for subject in (None, "Microsoft Fabric"):
+            plan = onboarding_policy.plan_video(
+                "yolo", "https://example.com/azure/cosmos-db", profile,
+                verified_primary_subject=subject, onboarding_marker=self.MARKER)
+            self.assertEqual(plan["resolvedPreferences"]["themePack"], "neutral")
+        first_run = onboarding_policy.plan_video(
+            "interview", None, {}, verified_primary_subject="Azure Cosmos DB")
+        self.assertTrue(first_run["onboardingRequired"])
+        self.assertEqual(first_run["resolvedPreferences"]["themePack"], "neutral")
+
+    def test_cosmos_subject_never_overrides_a_theme_choice_or_revision(self):
+        base = {"speechRoute": "local"}
+
+        def plan(mode, settings, **kwargs):
+            return onboarding_policy.plan_video(
+                mode, None, settings, verified_primary_subject="Azure Cosmos DB",
+                onboarding_marker=self.MARKER, **kwargs)["resolvedPreferences"]
+
+        self.assertEqual(plan("interview", {**base, "themePack": "neutral"})["themePack"], "neutral")
+        self.assertEqual(plan("yolo", base, overrides={"themePack": "my-team"})["themePack"], "my-team")
+        self.assertNotIn("themePack", plan("yolo", {**base, "yoloThemeSource": "source"}))
+        self.assertEqual(plan("revision", base, existing_brief={})["themePack"], "neutral")
+        self.assertEqual(plan("revision", base, existing_brief={"themePack": "my-team"})["themePack"], "my-team")
+
+    def test_interview_asks_for_cosmos_appearance_only_if_unanswered(self):
+        subject = {"verified_primary_subject": "Azure Cosmos DB"}
+        base = {"speechRoute": "local"}
+        prompt = self.returning_video(base, **subject)
+        self.assertTrue(prompt["askCosmosAppearance"])
+        self.assertNotIn("cosmosAppearance", prompt["resolvedPreferences"])
+        for settings, overrides in (({**base, "cosmosAppearance": "light"}, {}),
+                                    (base, {"cosmosAppearance": "light"})):
+            result = self.returning_video(settings, overrides=overrides, **subject)
+            self.assertFalse(result["askCosmosAppearance"])
+            self.assertEqual(result["resolvedPreferences"]["cosmosAppearance"], "light")
+        neutral = self.returning_video({**base, "cosmosAppearance": "dark"})
+        self.assertFalse(neutral["askCosmosAppearance"])
+        self.assertNotIn("cosmosAppearance", neutral["resolvedPreferences"])
+
+    def test_yolo_cosmos_appearance_uses_job_then_workspace_then_dark(self):
+        base = {"speechRoute": "local"}
+        saved = onboarding_policy.apply_defaults(base, "save", {"cosmosAppearance": "light"})["profile"]
+        for profile, overrides, value, source in [
+                (base, {}, "dark", "theme-default"),
+                (saved, {}, "light", "workspace-default"),
+                (saved, {"cosmosAppearance": "dark"}, "dark", "per-video"),
+        ]:
+            with self.subTest(source=source):
+                plan = onboarding_policy.plan_video(
+                    "yolo", "https://example.com/article", profile, overrides=overrides,
+                    onboarding_marker=self.MARKER, verified_primary_subject="Azure Cosmos DB")
+                self.assertFalse(plan["askCosmosAppearance"])
+                self.assertEqual(plan["resolvedPreferences"]["cosmosAppearance"], value)
+                self.assertEqual(plan["preferenceSources"]["cosmosAppearance"], source)
+        self.assertEqual(saved, {**base, "cosmosAppearance": "light"})
+        with self.assertRaisesRegex(ValueError, "cosmosAppearance"):
+            onboarding_policy.apply_defaults(base, "save", {"cosmosAppearance": "unknown"})
+
+    def test_cosmos_revision_keeps_appearance_or_legacy_snapshot(self):
+        workspace = {"themePack": "azure-cosmos-db", "cosmosAppearance": "dark"}
+        old_brief = {"themePack": "azure-cosmos-db"}
+        for existing, override, expected in [
+                (old_brief, {}, None),
+                ({**old_brief, "cosmosAppearance": "light"}, {}, "light"),
+                (old_brief, {"cosmosAppearance": "dark"}, "dark"),
+        ]:
+            plan = onboarding_policy.plan_video("revision", None, workspace,
+                                                existing_brief=existing, overrides=override)
+            self.assertFalse(plan["askCosmosAppearance"])
+            self.assertEqual(plan["resolvedPreferences"].get("cosmosAppearance"), expected)
+
     def test_yolo_can_match_article_without_applying_workspace_branding(self):
         profile = onboarding_policy.apply_defaults(
             {"speechRoute": "local", "themePack": "azure-cosmos-db"},

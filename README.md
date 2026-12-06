@@ -34,7 +34,7 @@ For other modes and launch paths, **remote Microsoft Foundry is recommended** wh
 
 The agent reports missing requirements before production or makes an authorized five-second “Hello, world!” proof. Choose **Save for this workspace** to reuse your defaults. For art direction, use a general-purpose model that can inspect images, not a coding-only model. GPT-6.2 Astra was used for [Moonshift v2](examples/moonshift/README.md); image generation, speech and encoding still depend on the host.
 
-Onboarding also asks for your default visual theme and whether YOLO should use that pack or match each article. Keep **Neutral**, try the [Azure Cosmos DB sample](.github/skills/make-video/references/theme-azure-cosmos-db.md), or create a custom pack. Short mode starts with just a product name; full mode accepts a brand guide or walks through the standards. Use the [reusable template](.github/skills/make-video/references/theme-pack-template.md) to prepare the details yourself.
+Onboarding also asks for your default visual theme and whether YOLO should use the workspace choice or match each article. With no theme chosen, a new video primarily about Azure Cosmos DB uses the [Cosmos DB theme](.github/skills/make-video/references/theme-azure-cosmos-db.md); other subjects stay neutral. Interview asks **Light or dark?** unless you've already chosen. YOLO uses your choice or saved preference, otherwise **dark**, without asking. Add `appearance: light` for the white canvas. Choose **Neutral** explicitly for an unbranded cut, or [create a custom pack](.github/skills/make-video/references/theme-pack-template.md).
 
 ## Make your first video
 
@@ -45,6 +45,8 @@ In agent chat, give `yolo` a public article URL:
 ```
 
 The agent chooses the shots, voice, and length, then delivers a narrated video. Swap in any public article. In Claude Code, start with `/video:make-video`; in Codex, start with `$make-video`.
+
+For a [worked example of the Cosmos DB look](examples/cosmos-db-mirroring/README.md), see how a dashed gateway test becomes a solid replication path. Microsoft service diagrams prefer the [official Azure, Fabric, and Entra icon collections](.github/skills/make-video/references/microsoft-service-icons.md). You don't need a particular icon folder on your machine.
 
 ## Commands
 
