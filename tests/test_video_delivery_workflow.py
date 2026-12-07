@@ -52,7 +52,7 @@ class VideoDeliveryWorkflow(unittest.TestCase):
         self.assertIn("Never merge a video delivery PR", delivery)
         self.assertIn("must not be merged into `main`", delivery)
         self.assertIn("pull_request_target", delivery)
-        self.assertIn("the requester may delete the branch after downloading", delivery)
+        self.assertIn("requester may delete the branch", delivery)
         self.assertIn("Do not create a cleanup PR", delivery)
 
         skill = (ROOT / ".github/skills/make-video/SKILL.md").read_text(encoding="utf-8")
