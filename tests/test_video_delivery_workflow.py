@@ -44,6 +44,13 @@ class VideoDeliveryWorkflow(unittest.TestCase):
                 self.assertIn(required, workflow)
         self.assertNotIn("\n  pull_request:\n", workflow)
         self.assertNotIn("python3 pr/", workflow)
+        comment_step = workflow.index("- name: Add or update the PR delivery comment")
+        ready_step = workflow.index("- name: Mark delivered PR ready for review")
+        self.assertGreater(ready_step, comment_step)
+        self.assertIn('if: steps.bundle.outputs.present == \'true\'', workflow[ready_step:])
+        self.assertIn("gh pr view", workflow[ready_step:])
+        self.assertIn("--json isDraft --jq .isDraft", workflow[ready_step:])
+        self.assertIn("gh pr ready", workflow[ready_step:])
 
     def test_delivery_instructions_keep_video_data_off_main(self):
         delivery = DELIVERY.read_text(encoding="utf-8")
@@ -54,11 +61,13 @@ class VideoDeliveryWorkflow(unittest.TestCase):
         self.assertIn("pull_request_target", delivery)
         self.assertIn("requester may delete the branch", delivery)
         self.assertIn("Do not create a cleanup PR", delivery)
+        self.assertIn("automatically marks a draft delivery PR ready for review", delivery)
 
         skill = (ROOT / ".github/skills/make-video/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("video paths, and ZIP contents such as transcript and thumbnails", skill)
         self.assertIn("the requester may delete the branch", skill)
         self.assertIn("must not be merged into `main`", skill)
+        self.assertIn("automatically marks the draft PR ready for review", skill)
 
 
 if __name__ == "__main__":

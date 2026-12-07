@@ -5,6 +5,7 @@ Version numbers below refer to published Claude Code plugin releases unless mark
 ## 1.4.2 (unreleased)
 
 - Run the focused issue-video publisher with `pull_request_target` so delivery does not wait for full CI or first-time PR approval. Treat generated bundles as temporary delivery-branch data and never merge them into `main`.
+- Automatically mark a draft issue-video delivery PR ready for review after verified upload and the delivery comment succeed.
 
 ## 1.4.1 (unreleased)
 

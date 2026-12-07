@@ -277,3 +277,15 @@ jobs:
               "gh", "api", "--method", method, endpoint, "-f", f"body={body}",
           ], check=True, stdout=subprocess.DEVNULL)
           PY
+
+      - name: Mark delivered PR ready for review
+        if: steps.bundle.outputs.present == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [[ "$(gh pr view "$PR_NUMBER" --repo "$REPOSITORY" --json isDraft --jq .isDraft)" == "true" ]]; then
+            gh pr ready "$PR_NUMBER" --repo "$REPOSITORY"
+          fi
