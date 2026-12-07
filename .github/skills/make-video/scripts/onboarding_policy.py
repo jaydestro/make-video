@@ -15,6 +15,7 @@ SKILL_DEFAULTS = {
 PREFERENCE_FIELDS = frozenset({
     "authoringModel",
     "speechRoute",
+    "speechAuth",
     "speechModel",
     "voice",
     "visualRoute",
@@ -52,6 +53,11 @@ PROTECTED_ACTION_PERMISSIONS = {
 FOUNDRY_SYNTHESIS_CONSENTS = frozenset({"sendText", "spend", "synthesize"})
 REMOTE_SPEECH_ROUTES = frozenset({"foundry", "azure-speech"})
 GENERATED_SPEECH_ROUTES = REMOTE_SPEECH_ROUTES | {"local"}
+# An absent speechAuth means Microsoft Entra ID; "key" records explicitly chosen API-key auth.
+SPEECH_AUTH_METHODS = frozenset({"entra", "key"})
+# The reviewed local recipe on a confirmed Copilot cloud worker; never a per-project consent.
+CLOUD_LOCAL_SETUP_ACTIONS = frozenset({"install-package", "download-model"})
+CLOUD_VIDEO_MODES = frozenset({"interview", "yolo"})
 POLICY_SCOPES = frozenset({"video", "defaults", "onboarding"})
 KNOWN_NONPROTECTED_ACTIONS = frozenset({
     "clear-defaults",
@@ -97,6 +103,9 @@ REQUIRED_FIXTURES = {
     "Azure Speech synthesis fully consented": "video",
     "Copilot issue YOLO is headless": "video",
     "Direct Copilot cloud YOLO is headless": "video",
+    "Copilot cloud worker sets up local narration": "video",
+    "Copilot cloud worker keeps onboarded Entra route with verified Azure login": "video",
+    "Copilot cloud worker without verified Azure login stays local": "video",
     "protected actions blocked": "video",
     "revision keeps existing brief": "video",
     **dict.fromkeys(FIRST_RUN_FIXTURE_MODES, "video"),
@@ -106,6 +115,8 @@ REQUIRED_FIXTURES = {
 def action_consents(action, route):
     """Return the per-project consents required for one protected action and route."""
     permission = PROTECTED_ACTION_PERMISSIONS.get(action)
+    if action in CLOUD_LOCAL_SETUP_ACTIONS:
+        return frozenset({action}) if route == "local" else frozenset()
     if action == "synthesize":
         if route not in GENERATED_SPEECH_ROUTES:
             return frozenset()
@@ -127,11 +138,14 @@ def _preferences(values):
                    if value is not None}
     if "cosmosAppearance" in preferences and preferences["cosmosAppearance"] not in ("light", "dark"):
         raise ValueError("cosmosAppearance must be 'light' or 'dark'")
+    if "speechAuth" in preferences and preferences["speechAuth"] not in SPEECH_AUTH_METHODS:
+        raise ValueError("speechAuth must be 'entra' or 'key'")
     return preferences
 
 
 def _drop_incompatible_choices(saved, explicit):
     if "speechRoute" in explicit and explicit["speechRoute"] != saved.get("speechRoute"):
+        saved.pop("speechAuth", None)
         saved.pop("speechModel", None)
         saved.pop("voice", None)
     elif "speechModel" in explicit and explicit["speechModel"] != saved.get("speechModel"):
@@ -191,8 +205,13 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
                setup_declined=False, existing_brief=None, requested_actions=None,
                *, onboarding_marker=None, session_setup_complete=False,
                copilot_issue_assignment=False, copilot_cloud_worker=False,
-               verified_primary_subject=None):
-    """Plan one project using host-supplied completion and a subject verified during intake."""
+               azure_login_verified=False, verified_primary_subject=None):
+    """Plan one project using host-supplied completion and a subject verified during intake.
+
+    A new job on a confirmed Copilot cloud worker runs there with local narration, unless
+    workspace onboarding saved a remote Entra route and the host verified the worker's Azure
+    login for that identity (``azure_login_verified``).
+    """
     if mode not in {"interview", "yolo", "revision"}:
         raise ValueError(f"Unknown video mode: {mode}")
     if mode == "revision" and existing_brief is None:
@@ -200,16 +219,41 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
     values, sources = resolve_preferences(
         profile, overrides, existing_brief if mode == "revision" else None)
     cloud_worker = copilot_cloud_worker is True or copilot_issue_assignment is True
-    cloud_yolo = mode == "yolo" and cloud_worker
-    if cloud_yolo:
-        if sources.get("speechRoute") == "per-video" and values["speechRoute"] != "local":
-            raise ValueError("YOLO on a GitHub Copilot cloud worker requires local narration")
-        for field, default in (("speechRoute", "local"), ("speechModel", "kokoro"),
-                               ("voice", "auto")):
-            if sources.get(field) != "per-video":
-                values[field] = default
-                sources[field] = ("copilot-issue-yolo" if copilot_issue_assignment is True
-                                  else "copilot-cloud-yolo")
+    cloud_job = cloud_worker and mode in CLOUD_VIDEO_MODES
+    saved_profile = profile or {}
+    saved_route = saved_profile.get("speechRoute")
+    workspace_complete = (_has_onboarding_marker(onboarding_marker)
+                          and isinstance(saved_route, str) and bool(saved_route.strip()))
+    cloud_entra = (cloud_job and workspace_complete and saved_route in REMOTE_SPEECH_ROUTES
+                   and saved_profile.get("speechAuth", "entra") == "entra"
+                   and azure_login_verified is True)
+    if cloud_job:
+        if sources.get("speechAuth") == "per-video" and values["speechAuth"] != "entra":
+            raise ValueError("Remote narration on a GitHub Copilot cloud worker requires Entra ID")
+        allowed_routes = {"local"} | (REMOTE_SPEECH_ROUTES if cloud_entra else set())
+        if mode == "interview":
+            allowed_routes |= {"recording", "none"}
+        explicit_route = sources.get("speechRoute") == "per-video"
+        if explicit_route and values["speechRoute"] not in allowed_routes:
+            raise ValueError(
+                "This GitHub Copilot cloud worker job requires local narration unless Entra "
+                "onboarding and a verified Azure login allow the remote route")
+        if (values["speechRoute"] == "local") if explicit_route else not cloud_entra:
+            label = f"copilot-{'issue' if copilot_issue_assignment is True else 'cloud'}-{mode}"
+            for field, default in (("speechRoute", "local"), ("speechModel", "kokoro"),
+                                   ("voice", "auto")):
+                if sources.get(field) != "per-video":
+                    values[field] = default
+                    sources[field] = label
+            if sources.get("speechAuth") != "per-video":
+                values.pop("speechAuth", None)
+                sources.pop("speechAuth", None)
+    route = values.get("speechRoute")
+    automatic = set()
+    if cloud_job and route == "local":
+        automatic |= CLOUD_LOCAL_SETUP_ACTIONS
+        if mode == "yolo":
+            automatic.add("synthesize")
     source_led_yolo = (mode == "yolo" and values["yoloThemeSource"] == "source"
                        and sources["themePack"] != "per-video")
     source_led_revision = (
@@ -221,24 +265,19 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
     consent = set(per_project_consent or ())
     if consent - PERMISSION_FIELDS:
         raise ValueError(f"Unknown consent field: {', '.join(sorted(consent - PERMISSION_FIELDS))}")
-    authorized_permissions = set(consent)
-    if cloud_yolo:
-        authorized_permissions.add("synthesize")
+    authorized_permissions = consent | automatic
     requested = set(requested_actions or ())
     if requested - KNOWN_ACTIONS:
         raise ValueError(
             f"Unknown requested action: {', '.join(sorted(requested - KNOWN_ACTIONS))}")
     url_only_yolo = mode == "yolo" and bool(source_url)
-    saved_route = (profile or {}).get("speechRoute")
-    workspace_complete = (_has_onboarding_marker(onboarding_marker)
-                          and isinstance(saved_route, str) and bool(saved_route.strip()))
-    route = values.get("speechRoute")
     session_complete = (
-        cloud_yolo or (session_setup_complete is True and isinstance(route, str)
+        session_setup_complete is True and isinstance(route, str)
         and (route in GENERATED_SPEECH_ROUTES or route == "recording"
-             or (route == "none" and sources.get("speechRoute") == "per-video")))
+             or (route == "none" and sources.get("speechRoute") == "per-video"))
     )
     onboarding_required = (mode != "revision"
+                           and not cloud_job
                            and not workspace_complete
                            and not session_complete)
     if (not onboarding_required and mode != "revision"
@@ -296,9 +335,10 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
         "preferenceSources": sources,
         "askCosmosAppearance": ask_cosmos_appearance,
         "speechRoute": route,
-        "copilotIssueAssignment": cloud_yolo and copilot_issue_assignment is True,
+        "copilotIssueAssignment": cloud_job and copilot_issue_assignment is True,
         "copilotCloudWorker": cloud_worker,
-        "automaticAuthorizations": ["synthesize"] if cloud_yolo else [],
+        "azureLoginVerified": azure_login_verified is True,
+        "automaticAuthorizations": sorted(automatic),
         "onboardingRequired": onboarding_required,
         "setupOffer": setup_offer,
         "setupInvoked": setup_invoked,
@@ -342,7 +382,7 @@ def smoke_contract():
     override = returning(show["profile"], overrides={"orientation": "landscape"})
     cleared = apply_defaults(show["profile"], "clear")
     return {
-        "contract": "make-video-onboarding-defaults-v2",
+        "contract": "make-video-onboarding-defaults-v3",
         "fixtures": [
             {"name": "read-only onboarding", **plan_onboarding("start")},
             {"name": "declined setup", **plan_onboarding("decline")},
@@ -407,6 +447,21 @@ def smoke_contract():
                  "yolo", url, legacy, copilot_cloud_worker=True,
                  overrides={"voice": "am_michael"},
                  requested_actions=PROTECTED_ACTIONS | {"resume-video"})},
+            {"name": "Copilot cloud worker sets up local narration",
+             **plan_video(
+                 "interview", None, legacy, copilot_cloud_worker=True,
+                 requested_actions=CLOUD_LOCAL_SETUP_ACTIONS | {
+                     "synthesize", "invoke-azure", "resume-video"})},
+            {"name": "Copilot cloud worker keeps onboarded Entra route with verified Azure login",
+             **plan_video(
+                 "yolo", url, legacy, onboarding_marker=marker, copilot_cloud_worker=True,
+                 azure_login_verified=True, per_project_consent=FOUNDRY_SYNTHESIS_CONSENTS,
+                 requested_actions=CLOUD_LOCAL_SETUP_ACTIONS | {"synthesize", "resume-video"})},
+            {"name": "Copilot cloud worker without verified Azure login stays local",
+             **plan_video(
+                 "yolo", url, legacy, onboarding_marker=marker, copilot_cloud_worker=True,
+                 per_project_consent=FOUNDRY_SYNTHESIS_CONSENTS,
+                 requested_actions=CLOUD_LOCAL_SETUP_ACTIONS | {"synthesize", "sendText"})},
             {"name": "one-off setup completed",
              **plan_video(
                  "interview", None, legacy, session_setup_complete=True,
@@ -478,13 +533,19 @@ def check_contract(report):
                     f"{name}: unknown {field}: {', '.join(sorted(unknown_actions))}")
         consent = set(fixture.get("perProjectConsent", ()))
         automatic = set(fixture.get("automaticAuthorizations", ()))
+        cloud_job = (fixture.get("copilotCloudWorker") is True
+                     and fixture.get("mode") in CLOUD_VIDEO_MODES)
+        expected_automatic = CLOUD_LOCAL_SETUP_ACTIONS | (
+            {"synthesize"} if fixture.get("mode") == "yolo" else set())
         if automatic and (
-                automatic != {"synthesize"}
+                automatic != expected_automatic
                 or fixture.get("policyScope") != "video"
-                or fixture.get("mode") != "yolo"
-                or fixture.get("copilotCloudWorker") is not True
+                or not cloud_job
                 or fixture.get("speechRoute") != "local"):
             failures.append(f"{name}: invalid automatic cloud authorization")
+        if (cloud_job and fixture.get("speechRoute") in REMOTE_SPEECH_ROUTES
+                and fixture.get("azureLoginVerified") is not True):
+            failures.append(f"{name}: cloud remote route without a verified Azure login")
         planned = set(fixture.get("actions", ())) | set(
             fixture.get("protectedActions", ()))
         if expected_scope == "onboarding" or scope == "onboarding":
@@ -565,21 +626,47 @@ def check_contract(report):
         failures.append("first-run URL-only YOLO lost an explicit video override")
     if "synthesize" not in returning_url.get("protectedActions", ()):
         failures.append("returning URL-only YOLO did not plan consented synthesis")
-    for name in ("Copilot issue YOLO is headless", "Direct Copilot cloud YOLO is headless"):
+    headless = sorted(CLOUD_LOCAL_SETUP_ACTIONS | {"synthesize"})
+    for name, protected in (("Copilot issue YOLO is headless", ["synthesize"]),
+                            ("Direct Copilot cloud YOLO is headless", headless)):
         cloud_yolo = by_name[name]
         if (cloud_yolo.get("speechRoute") != "local"
-                or cloud_yolo.get("automaticAuthorizations") != ["synthesize"]
+                or cloud_yolo.get("automaticAuthorizations") != headless
+                or cloud_yolo.get("onboardingRequired") is not False
                 or cloud_yolo.get("permissionsRequired")
-                or cloud_yolo.get("protectedActions") != ["synthesize"]
+                or cloud_yolo.get("protectedActions") != protected
                 or cloud_yolo.get("profile")):
-            failures.append(f"{name}: expected headless local synthesis only")
+            failures.append(f"{name}: expected headless local setup and synthesis only")
     direct_yolo = by_name["Direct Copilot cloud YOLO is headless"]
     direct_preferences = direct_yolo.get("resolvedPreferences", {})
     if (direct_yolo.get("copilotIssueAssignment") is not False
             or direct_preferences.get("speechModel") != "kokoro"
             or direct_preferences.get("voice") != "am_michael"
-            or set(direct_yolo.get("blockedActions", ())) != PROTECTED_ACTIONS - {"synthesize"}):
+            or set(direct_yolo.get("blockedActions", ())) != PROTECTED_ACTIONS - set(headless)):
         failures.append("Direct Copilot cloud YOLO did not retain the requested local voice or block unrelated actions")
+    cloud_setup = by_name["Copilot cloud worker sets up local narration"]
+    if (cloud_setup.get("speechRoute") != "local"
+            or cloud_setup.get("onboardingRequired") is not False
+            or cloud_setup.get("automaticAuthorizations") != sorted(CLOUD_LOCAL_SETUP_ACTIONS)
+            or cloud_setup.get("protectedActions") != sorted(CLOUD_LOCAL_SETUP_ACTIONS)
+            or cloud_setup.get("blockedActions") != ["invoke-azure", "synthesize"]
+            or "resume-video" not in cloud_setup.get("actions", ())):
+        failures.append("Copilot cloud worker interview did not set up local narration "
+                        "while keeping synthesis consent")
+    cloud_entra = by_name[
+        "Copilot cloud worker keeps onboarded Entra route with verified Azure login"]
+    if (cloud_entra.get("speechRoute") != "foundry"
+            or cloud_entra.get("resolvedPreferences", {}).get("speechModel") != "gpt-4o-mini-tts"
+            or cloud_entra.get("automaticAuthorizations")
+            or cloud_entra.get("protectedActions") != ["synthesize"]
+            or cloud_entra.get("blockedActions") != sorted(CLOUD_LOCAL_SETUP_ACTIONS)):
+        failures.append("Copilot cloud worker did not keep the verified Entra route under its consents")
+    unverified = by_name["Copilot cloud worker without verified Azure login stays local"]
+    if (unverified.get("speechRoute") != "local"
+            or unverified.get("resolvedPreferences", {}).get("speechModel") != "kokoro"
+            or unverified.get("protectedActions") != headless
+            or unverified.get("blockedActions") != ["sendText"]):
+        failures.append("Copilot cloud worker without a verified Azure login did not stay local")
     azure_speech = by_name["Azure Speech synthesis fully consented"]
     if (azure_speech.get("speechRoute") != "azure-speech"
             or azure_speech.get("resolvedPreferences", {}).get("speechModel") != "MAI-Voice-2"

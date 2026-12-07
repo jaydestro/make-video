@@ -2,6 +2,14 @@
 
 Version numbers below refer to published Claude Code plugin releases unless marked unreleased. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
+## 1.6.0 (unreleased)
+
+- On a confirmed GitHub Copilot cloud worker, make every new video there without asking where to run it or handing it off again. Recognize direct tasks by the cloud-agent runtime's environment as well as issue assignments.
+- On a cloud worker, narrate with local Kokoro unless Entra onboarding is complete and the worker's Azure login is verified for that identity. The video request approves setting up the reviewed FFmpeg, Python 3.13, hash-locked Kokoro runtime and hash-verified model files on that worker only; a failed step stops the job without switching providers.
+- Add a **Make a video** issue template and a matching empty video brief that starts with `/make-video`. When only a title and source article are filled in, the agent decides the rest as in YOLO.
+- When a firewall blocks a URL the video requires, stop and tell the operator the exact URL and the narrowest allowlist rule. Only the repository owner can approve the change; the agent never changes firewall settings itself. Optional assets fall back without asking.
+- Explain what happens when GitHub's default policy blocks the `pull_request_target` delivery publisher in a public repository. The run ends in a startup failure. The agent reports **Delivery blocked** and asks a repository owner to allow that event for `video-delivery.yml` only.
+
 ## 1.5.0 (unreleased)
 
 - Skip interactive onboarding for YOLO videos on confirmed GitHub Copilot cloud workers, including requests launched directly without an issue. Use staged local Kokoro by default and still verify the worker before production.

@@ -10,7 +10,7 @@ For a technical walkthrough, [watch Azure Cosmos DB with Python](examples/cosmos
 
 ## Install for your agent and onboard
 
-Install and activate the skill, then **run onboarding before making your first video**, except for YOLO on a confirmed GitHub Copilot cloud worker. If you start a video that requires onboarding, the skill pauses for setup and keeps your original request.
+Install and activate the skill, then **run onboarding before making your first video**, except on a confirmed GitHub Copilot cloud worker. If you start a video that requires onboarding, the skill pauses for setup and keeps your original request.
 
 | Agent | Install | Activate | Onboard |
 | --- | --- | --- | --- |
@@ -20,15 +20,15 @@ Install and activate the skill, then **run onboarding before making your first v
 | ChatGPT | In chat: `Install the make-video skill from https://github.com/jaydestro/make-video and reload it.` | Continue in the same chat. | `Use make-video to check video readiness.` |
 | Copilot Code (Microsoft 365 Copilot) | In chat: `Install the make-video skill from https://github.com/jaydestro/make-video.` | Follow the chat's prompts. | `Use make-video to check video readiness.` |
 | Claude web | Download `video-X.Y.Z.zip` from [Releases](https://github.com/jaydestro/make-video/releases). In [Your plugins](https://claude.ai/customize/plugins/yours), choose **Add → Upload plugin** and select the ZIP. | Enable the plugin and start a new chat. | `Use make-video to check video readiness.` |
-| GitHub Copilot cloud agent | Check the complete [skill folder](.github/skills/make-video) into the task repository at `.github/skills/make-video/` and enable Copilot cloud agent. | Start a cloud task or assign an issue to Copilot with `Use the make-video skill`. | YOLO skips interactive onboarding. For a standalone check, say `Use make-video to check video readiness.` |
+| GitHub Copilot cloud agent | Check the complete [skill folder](.github/skills/make-video) into the task repository at `.github/skills/make-video/` and enable Copilot cloud agent. | Start a cloud task or assign an issue to Copilot with `Use the make-video skill`. | New videos run on that worker and skip interactive onboarding. For a standalone check, say `Use make-video to check video readiness.` |
 
 The `npx` installer needs Node.js/npm. In a clone of this repository, start Copilot CLI to load the checked-in skill. See [manual installation, APM, and updates](docs/setup.md) for alternatives. Always include the skill's `references/` and `scripts/` folders.
 
 For hosted chats, attach source files in the chat. For hosted chats and cloud workers, request downloadable outputs rather than paths on the worker.
 
-Onboarding asks where to make the video: **this session** or an eligible **GitHub Copilot cloud worker**. For a worker, it also asks for your preferred available Copilot model, checks the agreed design skill, and verifies a download location. You need a source (public HTTPS URL, script or idea), writable space, exportable narration, and a verified encoder. The agent lists missing requirements in setup order; an authorized operator handles software, model, and service setup.
+Onboarding asks where to make the video: **this session** or an eligible **GitHub Copilot cloud worker**. On a worker, the answer is always that worker. For a worker, it also asks for your preferred available Copilot model, checks the agreed design skill, and verifies a download location. You need a source (public HTTPS URL, script or idea), writable space, exportable narration, and a verified encoder. The agent lists missing requirements in setup order; an authorized operator handles software, model, and service setup, except for the reviewed local voice setup a video request approves on a Copilot cloud worker.
 
-**YOLO on a GitHub Copilot cloud worker uses local narration.** Direct tasks and assigned issues skip interactive onboarding and use staged Kokoro by default. Name a voice with `voice: <name or ID>`, or leave it out and Copilot will cast one. The video request authorizes the local proof and narration; the worker must be preconfigured and there is no remote fallback. [Set up the worker](docs/setup.md#run-on-a-github-copilot-cloud-worker).
+**A GitHub Copilot cloud worker makes the video itself, with local narration unless Entra is ready.** Direct tasks and assigned issues run on that worker and skip interactive onboarding. Narration uses local Kokoro unless the workspace completed Entra onboarding for Foundry or Azure Speech and the worker's Azure login is configured and verified for that identity; there is no API-key or silent fallback. On the local route, the video request approves the reviewed setup of FFmpeg, Python 3.13, the hash-locked Kokoro runtime and the checksum-verified model files on that worker only. Name a voice with `voice: <name or ID>`, or leave it out and Copilot will cast one. [Set up the worker](docs/setup.md#run-on-a-github-copilot-cloud-worker) in advance to skip that step.
 
 For other modes and launch paths, **remote Microsoft Foundry is recommended** when you have a compatible resource and authorize it. Onboarding confirms your identity, tenant/subscription, resource, region, and the available voice and model choices. Azure OpenAI `gpt-4o-mini-tts` and Azure Speech (MAI-Voice, Dragon HD) use different APIs. Entra is the default. Approve the greeting and paid full narration separately. You can also choose an available Foundry image/video model for shots; a verified encoder still assembles the final video. **Local narration is opt-in** and needs a runtime, model and voice bank on the machine or worker you choose. A permitted recording also works. [Requirements and cloud setup](docs/setup.md).
 
@@ -45,6 +45,8 @@ In agent chat, give `yolo` a public article URL:
 ```
 
 The agent chooses the shots, voice, and length, then delivers a narrated video. Swap in any public article. In Claude Code, start with `/video:make-video`; in Codex, start with `$make-video`.
+
+Prefer a form? Paste the [video brief template](.github/skills/make-video/references/video-brief-template.md) into chat, or open an issue from the [**Make a video** issue template](.github/ISSUE_TEMPLATE/make-video.md) and assign it to Copilot. To offer the form in your own repository, copy that file into its `.github/ISSUE_TEMPLATE/` folder. Keep `/make-video` as the first line. A title and a public article are enough; the agent decides anything you leave blank.
 
 For a [worked example of the Cosmos DB look](examples/cosmos-db-mirroring/README.md), see how a dashed gateway test becomes a solid replication path. Microsoft service diagrams prefer the [official Azure, Fabric, and Entra icon collections](.github/skills/make-video/references/microsoft-service-icons.md). You don't need a particular icon folder on your machine.
 
