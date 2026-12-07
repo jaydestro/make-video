@@ -26,6 +26,11 @@ class VideoDeliveryWorkflow(unittest.TestCase):
             "retention-days: 90",
             "steps.upload.outputs.artifact-url",
             "<!-- make-video-delivery-bundle -->",
+            "### ZIP file locations",
+            "transcript.txt",
+            "thumbnail.jpg",
+            "captions.srt",
+            "Editable handoff",
             "import re",
             '"gh", "api"',
             "OUTPUT_DETAILS:",
@@ -33,14 +38,16 @@ class VideoDeliveryWorkflow(unittest.TestCase):
             with self.subTest(required=required):
                 self.assertIn(required, workflow)
 
-    def test_delivery_instructions_require_link_and_output_comment(self):
+    def test_delivery_instructions_stage_and_keep_issue_video_artifacts(self):
         delivery = DELIVERY.read_text(encoding="utf-8")
         self.assertIn("--pr-copy artifacts/video-delivery.zip", delivery)
-        self.assertIn("use the alternative staging command below instead", delivery)
-        self.assertIn("in one invocation, instead of the command above", delivery)
-        self.assertIn("creates or updates one PR comment", delivery)
-        self.assertIn("confirm the comment URL and artifact checksum", delivery)
-        self.assertIn("remove the temporary `artifacts/` staging files", delivery)
+        self.assertIn("Keep the staged files on the delivery branch", delivery)
+        self.assertIn("the requester may delete the branch after downloading", delivery)
+        self.assertIn("Do not create a cleanup PR", delivery)
+
+        skill = (ROOT / ".github/skills/make-video/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("video paths, and ZIP contents such as transcript and thumbnails", skill)
+        self.assertIn("the requester may delete the branch", skill)
 
 
 if __name__ == "__main__":

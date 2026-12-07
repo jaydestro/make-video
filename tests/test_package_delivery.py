@@ -16,7 +16,7 @@ import package_delivery
 class PackageDelivery(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.completed = self.root / "completed/v1"
         self.variant = self.completed / "portrait/burned"
         self.variant.mkdir(parents=True)
