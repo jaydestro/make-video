@@ -40,7 +40,18 @@ Linux runner without installing media tools. Neither check runs on pushes,
 including merges to `main`. Newer runs on the same PR cancel older runs of the
 same check. Shipped skill Markdown still gets the Claude package check; project
 docs and generated video-delivery bundles don't. The delivery publisher runs
-separately for staged bundles.
+separately for staged bundles. It uses `pull_request_target`, which GitHub's
+default policy blocks in public repositories. A repository owner or admin must
+add an Actions event policy for `.github/workflows/video-delivery.yml` only.
+Use **Settings → Actions → Policies**, or run this command:
+
+```sh
+gh api -X POST repos/OWNER/REPO/actions/policies --input - <<'JSON'
+{"name": "Allow video delivery publisher", "enforcement": "active",
+ "conditions": {"workflow_path": {"include": [".github/workflows/video-delivery.yml"], "exclude": []}},
+ "rules": [{"type": "restrict_action_events", "parameters": {"allowed_events": ["pull_request_target"]}}]}
+JSON
+```
 
 Runner provisioning needs network access; the render itself does not. A manual
 workflow dispatch can explicitly enable the **real Piper synthesis** check,
