@@ -31,7 +31,7 @@ Resolve display names only against available packs, and ask one focused question
 **Light or dark is a choice within the Cosmos DB pack, not another theme.** Once the pack is resolved, use a per-video direction such as `appearance: light` first, then the saved workspace `cosmosAppearance` (`light` or `dark`). If neither is set:
 
 - **Interview:** At creative direction ask once, **“Light or dark?”** Offer **Light** (white canvas, navy text) and **Dark** (navy canvas, cyan paths). If the user delegates, use dark. A supplied visual direction that already settles this is an answer; don't ask again.
-- **YOLO:** Use **dark**, without a question. If the user requested `show setup`, prefill the resolved choice in that form instead of adding a prompt.
+- **YOLO:** Use **dark**, without a question. If a [per-video settings form](intake.md#yolo-one-url-then-take-over) is shown, prefill the resolved choice instead of adding a prompt.
 - **Revision:** Use the existing brief and frozen theme snapshot, not today's workspace or YOLO default. An older Cosmos cut without the field keeps its existing appearance; do not turn a white video dark on a script edit.
 
 Record the resolved `cosmosAppearance` with the theme in the new brief and plan. To reuse a choice explicitly, say `onboarding save defaults: use light for Cosmos DB videos`; save `cosmosAppearance: "light"` without changing the workspace's theme pack. A per-video choice changes neither the workspace nor the other appearance's artwork. An appearance alone never selects a pack or overrides a no-brand choice.

@@ -2,6 +2,10 @@
 
 Version numbers below refer to published Claude Code plugin releases unless marked unreleased. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
+## 1.5.0 (unreleased)
+
+- Skip interactive onboarding for YOLO videos on confirmed GitHub Copilot cloud workers, including requests launched directly without an issue. Use staged local Kokoro by default and still verify the worker before production.
+
 ## 1.4.2 (unreleased)
 
 - Run the focused issue-video publisher with `pull_request_target` so delivery does not wait for full CI or first-time PR approval. Treat generated bundles as temporary delivery-branch data and never merge them into `main`.
