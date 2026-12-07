@@ -5,11 +5,9 @@ on:
       - '.github/skills/make-video/**'
       - '.github/skills/.claude-plugin/plugin.json'
       - 'LICENSE'
-      - '.github/workflows/**'
-      - 'tests/**'
-      - 'scripts/**'
-      - 'examples/voices/**'
-      - 'examples/moonshift/**'
+      - '.github/workflows/claude-plugin.yml'
+      - 'scripts/package_plugin.py'
+      - 'tests/test_plugin_release.py'
   push:
     branches: [main]
     paths:
@@ -19,6 +17,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   package:

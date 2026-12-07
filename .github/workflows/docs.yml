@@ -1,27 +1,43 @@
-name: Getting started links
+name: Documentation and delivery checks
 on:
-  push:
-    paths: &guides
+  pull_request:
+    paths:
       - 'README.md'
       - 'CHANGELOG.md'
       - 'docs/**'
       - 'providers/**'
-      - '.github/skills/make-video/references/readiness.md'
-      - '.github/skills/make-video/references/voice.md'
+      - '.github/skills/make-video/**/*.md'
       - '.github/workflows/docs.yml'
-  pull_request:
-    paths: *guides
+      - '.github/workflows/video-delivery.yml'
+      - 'examples/voices/README.md'
+      - 'examples/voices/*.wav'
+      - 'tests/test_documentation.py'
+      - 'tests/test_gallery.py'
+      - 'tests/test_readiness_security.py'
+      - 'tests/test_video_delivery_workflow.py'
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   links:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Check documentation links without installing media tools
+      - name: Check documentation links, voice guidance, and samples
         working-directory: tests
-        run: python3 -m unittest test_documentation.ShippedDocumentation.test_getting_started_links
+        run: |
+          python3 -m unittest \
+            test_documentation.ShippedDocumentation.test_getting_started_links \
+            test_documentation.ShippedDocumentation.test_installed_skill_file_links_resolve_inside_bundle \
+            test_foundry.VoiceInstructions \
+            test_kokoro_assets.KokoroIntegrity.test_published_hashes_match_both_guides \
+            test_gallery
       - name: Check onboarding and provider safety without rendering
         run: python3 -m unittest discover -s tests -p test_readiness_security.py
+      - name: Check delivery publishing without uploading
+        run: python3 -m unittest discover -s tests -p test_video_delivery_workflow.py
