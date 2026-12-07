@@ -2,6 +2,11 @@
 
 Version numbers below refer to published Claude Code plugin releases unless marked unreleased. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
+## 1.4.2 (unreleased)
+
+- Run the focused issue-video publisher with `pull_request_target` so delivery does not wait for full CI or first-time PR approval. Treat generated bundles as temporary delivery-branch data and never merge them into `main`.
+- Automatically mark a draft issue-video delivery PR ready for review after verified upload and the delivery comment succeed.
+
 ## 1.4.1 (unreleased)
 
 - Upload verified Copilot video ZIPs as PR delivery artifacts; post a comment with the download link, checksum and exact paths to bundled outputs. Keep artifacts on the delivery branch for the requester to download; the PR need not be merged.

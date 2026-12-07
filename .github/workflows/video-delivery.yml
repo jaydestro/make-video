@@ -1,7 +1,7 @@
 name: Video delivery bundle
 
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, reopened, synchronize]
     paths:
       - 'artifacts/video-delivery.zip'
@@ -25,6 +25,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
           persist-credentials: false
 
       - name: Detect the staged bundle
@@ -35,7 +36,7 @@ jobs:
           from pathlib import Path
           import stat
 
-          paths = [Path("artifacts/video-delivery.zip"), Path("artifacts/video-delivery.json")]
+          paths = [Path("pr/artifacts/video-delivery.zip"), Path("pr/artifacts/video-delivery.json")]
           present = [path.exists() for path in paths]
           if any(present) and not all(present):
               raise SystemExit("Both the video ZIP and its output summary must be present")
@@ -61,8 +62,8 @@ jobs:
           import stat
           import zipfile
 
-          archive_path = Path("artifacts/video-delivery.zip")
-          metadata_path = Path("artifacts/video-delivery.json")
+          archive_path = Path("pr/artifacts/video-delivery.zip")
+          metadata_path = Path("pr/artifacts/video-delivery.json")
           digest = hashlib.sha256()
           with archive_path.open("rb") as source:
               for chunk in iter(lambda: source.read(1024 * 1024), b""):
@@ -216,7 +217,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: video-delivery-pr-${{ github.event.pull_request.number }}
-          path: artifacts/video-delivery.zip
+          path: pr/artifacts/video-delivery.zip
           archive: false
           if-no-files-found: error
           retention-days: 90
@@ -276,3 +277,15 @@ jobs:
               "gh", "api", "--method", method, endpoint, "-f", f"body={body}",
           ], check=True, stdout=subprocess.DEVNULL)
           PY
+
+      - name: Mark delivered PR ready for review
+        if: steps.bundle.outputs.present == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [[ "$(gh pr view "$PR_NUMBER" --repo "$REPOSITORY" --json isDraft --jq .isDraft)" == "true" ]]; then
+            gh pr ready "$PR_NUMBER" --repo "$REPOSITORY"
+          fi
