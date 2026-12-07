@@ -77,3 +77,29 @@ class ShippedDocumentation(unittest.TestCase):
             ], check=True)
             return
         self.fail("README has no clickable Moonshift GIF preview")
+
+
+class VideoBriefIssueTemplate(unittest.TestCase):
+    def test_issue_template_starts_with_command_and_matches_reference(self):
+        issue = (ROOT / ".github" / "ISSUE_TEMPLATE" / "make-video.md").read_text(encoding="utf-8")
+        front, body = re.fullmatch(r"---\n(.*?)\n---\n(.*)", issue, re.S).groups()
+        self.assertRegex(front, r"(?m)^name: \S")
+        self.assertRegex(front, r"(?m)^about: \S")
+        self.assertEqual(body.splitlines()[0], "/make-video")
+        reference = (SKILL / "references" / "video-brief-template.md").read_text(encoding="utf-8")
+        block = re.search(r"```text\n(.*?)```", reference, re.S).group(1)
+        self.assertEqual(body.strip("\n"), block.strip("\n"),
+                         "The issue template must match the brief in the skill reference")
+
+
+class FirewallApproval(unittest.TestCase):
+    def test_blocked_urls_need_owner_approval_and_no_bypass(self):
+        readiness = (SKILL / "references" / "readiness.md").read_text(encoding="utf-8")
+        section = readiness.split("### When a firewall blocks a required URL", 1)[1].split("\n#", 1)[0]
+        for phrase in ("Only the repository owner can approve it",
+                       "The agent never changes firewall settings itself",
+                       "Don't work around the rule"):
+            self.assertIn(phrase, section)
+        for document in ("SKILL.md", "references/intake.md", "references/microsoft-service-icons.md"):
+            self.assertIn("readiness.md#when-a-firewall-blocks-a-required-url",
+                          (SKILL / document).read_text(encoding="utf-8"), document)

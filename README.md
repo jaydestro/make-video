@@ -46,6 +46,8 @@ In agent chat, give `yolo` a public article URL:
 
 The agent chooses the shots, voice, and length, then delivers a narrated video. Swap in any public article. In Claude Code, start with `/video:make-video`; in Codex, start with `$make-video`.
 
+Prefer a form? Paste the [video brief template](.github/skills/make-video/references/video-brief-template.md) into chat, or open an issue from the [**Make a video** issue template](.github/ISSUE_TEMPLATE/make-video.md) and assign it to Copilot. To offer the form in your own repository, copy that file into its `.github/ISSUE_TEMPLATE/` folder. Keep `/make-video` as the first line. A title and a public article are enough; the agent decides anything you leave blank.
+
 For a [worked example of the Cosmos DB look](examples/cosmos-db-mirroring/README.md), see how a dashed gateway test becomes a solid replication path. Microsoft service diagrams prefer the [official Azure, Fabric, and Entra icon collections](.github/skills/make-video/references/microsoft-service-icons.md). You don't need a particular icon folder on your machine.
 
 ## Commands
