@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "bundle_sha256": "b49700d987a2f4da80aff5e8be40f1d91dffb5feccd8d4be5f25d83b176d1711",
+  "bundle_size_bytes": 20515375,
+  "file_count": 22,
+  "status": "Needs review",
+  "outputs": [
+    {
+      "orientation": "landscape",
+      "variant": "burned",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30,
+      "duration_seconds": 116.2,
+      "integrated_lufs": -16.2,
+      "max_true_peak_dbtp": -5.6
+    },
+    {
+      "orientation": "landscape",
+      "variant": "clean",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30,
+      "duration_seconds": 116.2,
+      "integrated_lufs": -16.2,
+      "max_true_peak_dbtp": -5.6
+    },
+    {
+      "orientation": "portrait",
+      "variant": "burned",
+      "width": 1080,
+      "height": 1920,
+      "fps": 30,
+      "duration_seconds": 116.2,
+      "integrated_lufs": -16.2,
+      "max_true_peak_dbtp": -5.6
+    },
+    {
+      "orientation": "portrait",
+      "variant": "clean",
+      "width": 1080,
+      "height": 1920,
+      "fps": 30,
+      "duration_seconds": 116.2,
+      "integrated_lufs": -16.2,
+      "max_true_peak_dbtp": -5.6
+    }
+  ]
+}
