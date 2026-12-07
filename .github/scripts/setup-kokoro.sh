@@ -5,21 +5,45 @@ umask 077
 skill=.github/skills/make-video/scripts
 kokoro=.local/kokoro
 models="$kokoro/model-files-v1.1"
-if [[ -e "$kokoro/env" || -e "$models" ]]; then
+assets=(kokoro-v1.0.onnx voices-v1.0.bin)
+if [[ $# -gt 1 || ( $# -eq 1 && "$1" != --use-restored-models ) ]]; then
+  echo "Usage: $0 [--use-restored-models]" >&2
+  exit 2
+fi
+
+if [[ -e "$kokoro/env" || -L "$kokoro/env" ]]; then
+  echo "Kokoro setup needs a fresh virtual environment at $kokoro/env." >&2
+  exit 1
+fi
+if [[ $# -eq 1 ]]; then
+  if [[ ! -d "$models" || -L "$models" ]]; then
+    echo "Kokoro cache did not restore a regular directory at $models." >&2
+    exit 1
+  fi
+  for asset in "${assets[@]}"; do
+    if [[ ! -f "$models/$asset" || -L "$models/$asset" ]]; then
+      echo "Kokoro cache is missing a regular file at $models/$asset." >&2
+      exit 1
+    fi
+  done
+elif [[ -e "$models" || -L "$models" ]]; then
   echo "Kokoro setup needs fresh paths under $kokoro." >&2
   exit 1
 fi
 
-mkdir -p "$models"
+mkdir -p "$kokoro"
 python -m venv "$kokoro/env"
 kokoro_python="$kokoro/env/bin/python"
 "$kokoro_python" -m pip install --require-hashes --only-binary=:all: -r "$skill/requirements.txt"
 
-base=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1
-for asset in kokoro-v1.0.onnx voices-v1.0.bin; do
-  curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-    --retry 3 "$base/$asset" --output "$models/$asset"
-done
+if [[ $# -eq 0 ]]; then
+  mkdir "$models"
+  base=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1
+  for asset in "${assets[@]}"; do
+    curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+      --retry 3 "$base/$asset" --output "$models/$asset"
+  done
+fi
 
 proof_dir="$(mktemp -d "${TMPDIR:-/tmp}/make-video-kokoro-proof.XXXXXX")"
 trap 'rm -f -- "$proof_dir/speech.wav"; rmdir -- "$proof_dir"' EXIT

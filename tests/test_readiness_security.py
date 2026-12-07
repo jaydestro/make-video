@@ -872,8 +872,16 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
                       if fixture["name"] == "Copilot issue YOLO is headless")
         target["speechRoute"] = "foundry"
         failures = onboarding_policy.check_contract(report)
-        self.assertIn("Copilot issue YOLO is headless: invalid automatic issue authorization",
+        self.assertIn("Copilot issue YOLO is headless: invalid automatic cloud authorization",
                       failures)
+
+    def test_checker_rejects_automatic_synthesis_without_confirmed_cloud_worker(self):
+        report = onboarding_policy.smoke_contract()
+        name = "Direct Copilot cloud YOLO is headless"
+        target = next(fixture for fixture in report["fixtures"] if fixture["name"] == name)
+        target["copilotCloudWorker"] = False
+        self.assertIn(f"{name}: invalid automatic cloud authorization",
+                      onboarding_policy.check_contract(report))
 
     def test_transfer_and_spend_consent_does_not_grant_synthesis(self):
         plan = self.returning_video(
