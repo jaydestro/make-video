@@ -15,7 +15,7 @@ All six are 24 kHz mono, signed 16-bit PCM, at the model's normal speed. The hel
 
 ## Install once
 
-The commands in this section are for a separately authorized operator, not discovery or a video job. Approve the host, package and model sources, destination and downloads first. If setup is declined, leave the host unchanged.
+The commands in this section are for a separately authorized operator, not discovery or a video job. The exception is a video request on a confirmed GitHub Copilot cloud worker, which approves this reviewed setup on that worker only. Approve the host, package and model sources, destination and downloads first. If setup is declined, leave the host unchanged.
 
 From the repository root, use 64-bit CPython **3.13** (gallery rendered with 3.13.14). The lock selects ONNX Runtime 1.23.2 on Intel macOS 13+ and 1.32.0 on the other documented platforms. The examples use a fresh virtual environment and download **two** assets into the ignored `.local/kokoro` directory. The commands assume `.local/kokoro/env` does not exist; pip does not reverify already-installed packages. Do not commit the environment, model, or style bank. Internet access is needed for this installation only.
 
