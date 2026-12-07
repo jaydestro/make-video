@@ -1,29 +1,29 @@
 {
   "schema_version": 1,
-  "bundle_sha256": "37d115b272b485f6cf46873232dba3d5a8ff821a238ed0ff75b06eeefaa6e20a",
-  "bundle_size_bytes": 5083707,
+  "bundle_sha256": "2cc1edce5535c80041854a8b63b89a2fa6924d5a668b25786bfa96a53a2a1a0c",
+  "bundle_size_bytes": 6608874,
   "file_count": 14,
   "status": "Needs review",
   "outputs": [
     {
-      "orientation": "portrait",
+      "orientation": "landscape",
       "variant": "burned",
-      "width": 1080,
-      "height": 1920,
+      "width": 1920,
+      "height": 1080,
       "fps": 30,
-      "duration_seconds": 111.966667,
-      "integrated_lufs": -16.92,
-      "max_true_peak_dbtp": -4.75
+      "duration_seconds": 82.033333,
+      "integrated_lufs": -16.6,
+      "max_true_peak_dbtp": -7.0
     },
     {
-      "orientation": "portrait",
+      "orientation": "landscape",
       "variant": "clean",
-      "width": 1080,
-      "height": 1920,
+      "width": 1920,
+      "height": 1080,
       "fps": 30,
-      "duration_seconds": 111.966667,
-      "integrated_lufs": -16.92,
-      "max_true_peak_dbtp": -4.75
+      "duration_seconds": 82.033333,
+      "integrated_lufs": -16.6,
+      "max_true_peak_dbtp": -7.0
     }
   ]
 }
