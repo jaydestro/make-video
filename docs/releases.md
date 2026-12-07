@@ -17,4 +17,4 @@ Changes only to the project documentation (such as the README, host guides, or c
    ```
 
    Fetch the PR's target branch instead if it isn't `main`. Include the latest changes from that branch in your checkout to match CI's merge result. The check includes tracked local edits and only requires a bump when packaged files changed.
-3. The [release workflow](../.github/workflows/claude-plugin.yml) checks the increment and builds the ZIP on the PR. A qualifying push to `main` publishes `video-X.Y.Z.zip` under `claude-video-vX.Y.Z` on [GitHub Releases](https://github.com/jaydestro/make-video/releases). Repository documentation-only changes outside the package do not cut a release.
+3. The [release workflow](../.github/workflows/claude-plugin.yml) checks the version and builds a ZIP on PRs that touch the package or its release tooling. Only pushes to `main` that change packaged files rebuild from the `main` commit and publish `video-X.Y.Z.zip` under `claude-video-vX.Y.Z` on [GitHub Releases](https://github.com/jaydestro/make-video/releases). Repository docs and release tooling changes alone do not cut a release.

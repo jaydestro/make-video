@@ -33,9 +33,15 @@ voice helpers and gallery, installed skill links, and the README’s animated
 Moonshift preview and linked audio/video export. Run
 `python -m unittest discover -s scripts -p test_prereqs.py -v` for the readiness helper.
 
-The GitHub Actions matrix repeats the fixture on Windows, macOS and Ubuntu.
-It runs automatically only for pushes or pull requests that change files under
-`.github/skills/make-video/`. To test fixture or workflow changes alone, run it manually.
+The GitHub Actions matrix repeats the fixture on Windows, macOS and Ubuntu for
+PRs that change skill runtime files, rendering or narration setup, or related
+tests and fixtures. Documentation and delivery-workflow checks run on a single
+Linux runner without installing media tools. Neither check runs on pushes,
+including merges to `main`. Newer runs on the same PR cancel older runs of the
+same check. Shipped skill Markdown still gets the Claude package check; project
+docs and generated video-delivery bundles don't. The delivery publisher runs
+separately for staged bundles.
+
 Runner provisioning needs network access; the render itself does not. A manual
 workflow dispatch can explicitly enable the **real Piper synthesis** check,
 which downloads packages and the pinned model to the CI runner, and/or the
