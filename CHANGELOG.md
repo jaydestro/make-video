@@ -4,7 +4,7 @@ Version numbers below refer to published Claude Code plugin releases unless mark
 
 ## 1.9.0 (unreleased)
 
-- Fix local Kokoro mispronunciations. The bundled helper now converts English to the misaki phoneme tokens Kokoro v1.0 was trained on, instead of passing raw espeak-ng IPA that garbled diphthongs, long vowels and names. The voice gallery samples were regenerated with the corrected path.
+- Local Kokoro narration now uses the phoneme alphabet the model was trained on. The bundled helper converts English to misaki tokens instead of passing raw espeak-ng IPA, whose long vowels, diphthongs and flaps Kokoro v1.0 never saw in training. The voice gallery samples were regenerated with the corrected path.
 - `scripts/kokoro.py` adds `--show-phonemes` to review the conversion without synthesis, `--lexicon` for per-word phoneme overrides, and `--speed`.
 - Add local Kokoro pronunciation guidance: review sentence-level phonemes for every flagged term, alias abbreviations and numerals, prefer one-word phoneme overrides to respellings, and audition shortlisted voices on the hardest passage at the intended speed.
 

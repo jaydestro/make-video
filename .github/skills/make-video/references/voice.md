@@ -22,7 +22,7 @@ For local English synthesis, start with the gallery shortlist if installed, lice
 
 ### Local Kokoro pronunciation
 
-Kokoro v1.0 was trained on misaki phoneme tokens, not raw espeak-ng IPA. Plain-text input in kokoro-onnx passes espeak's length marks, two-letter diphthongs and flaps straight to the model, which audibly garbles vowels and names. Synthesize English through the bundled helper's phoneme path (`english_phonemes` in `kokoro_assets.py`, used by `kokoro.py`), or an equivalent conversion that phonemizes whole sentences and then maps espeak to misaki before `create(..., is_phonemes=True)`.
+Kokoro v1.0 was trained on misaki phoneme tokens, not raw espeak-ng IPA. Plain-text input in kokoro-onnx passes espeak's length marks, two-letter diphthongs and flaps straight to the model, input it never saw in training. Even with correct tokens, some voices misread names and rare words, so the review below still applies. Synthesize English through the bundled helper's phoneme path (`english_phonemes` in `kokoro_assets.py`, used by `kokoro.py`), or an equivalent conversion that phonemizes whole sentences and then maps espeak to misaki before `create(..., is_phonemes=True)`.
 
 Before the full take, print the phonemes with `kokoro.py --show-phonemes --voice <ID> --text "<sentence>"` for every sentence containing a flagged term, and read them word by word against the intended pronunciation. Phonemize full sentences, not bare words: isolated words can lose endings or change vowels. Watch for:
 
