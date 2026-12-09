@@ -18,6 +18,8 @@ jobs:
   publish:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    outputs:
+      bundle-present: ${{ steps.bundle.outputs.present }}
     permissions:
       contents: read
       pull-requests: write
@@ -297,14 +299,28 @@ jobs:
           ], check=True, stdout=subprocess.DEVNULL)
           PY
 
+  ready:
+    needs: publish
+    if: needs.publish.outputs.bundle-present == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
       - name: Mark delivered PR ready for review
-        if: steps.bundle.outputs.present == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPOSITORY: ${{ github.repository }}
+          DELIVERED_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          if [[ "$(gh pr view "$PR_NUMBER" --repo "$REPOSITORY" --json isDraft --jq .isDraft)" == "true" ]]; then
+          head_sha="$(gh pr view "$PR_NUMBER" --repo "$REPOSITORY" --json headRefOid --jq .headRefOid)"
+          if [[ "$head_sha" != "$DELIVERED_SHA" ]]; then
+            echo "PR head changed after delivery; refusing to mark an unverified revision ready" >&2
+            exit 1
+          fi
+          is_draft="$(gh pr view "$PR_NUMBER" --repo "$REPOSITORY" --json isDraft --jq .isDraft)"
+          if [[ "$is_draft" == "true" ]]; then
             gh pr ready "$PR_NUMBER" --repo "$REPOSITORY"
           fi
