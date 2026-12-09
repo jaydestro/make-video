@@ -2,6 +2,11 @@
 
 Version numbers below refer to published Claude Code plugin releases unless marked unreleased. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
+## 1.8.0 (unreleased)
+
+- Read the article or script to identify its primary product and automatically apply the matching shipped theme before workspace branding or article-led styling. Azure Cosmos DB videos use its theme without an extra choice; explicit per-video themes still win and revisions keep their original look.
+- Add editorial theme packs for Microsoft Fabric, Microsoft Entra ID, Microsoft Foundry, Azure OpenAI, Azure Speech, Azure App Service, and Azure Kubernetes Service, with subject-specific motion, naming, accessibility, and asset-rights guidance. Match the viewer's task, not passing mentions, the publisher, or the narration provider.
+
 ## 1.7.0 (unreleased)
 
 - YOLO runs unattended: no onboarding prompt, and choices follow the explicit request, then saved workspace preferences, then skill defaults. With no narration route specified or saved, reuse an unambiguous, verified existing Entra Foundry deployment. A separate, narrowly scoped standing authorization (`.local/make-video-yolo-approval.json`) can approve one YOLO narration send and spend within an integer cost ceiling.
