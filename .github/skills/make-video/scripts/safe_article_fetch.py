@@ -37,6 +37,16 @@ class FetchError(Exception):
     pass
 
 
+class ArticleContentError(FetchError):
+    pass
+
+
+class HTTPStatusError(FetchError):
+    def __init__(self, status):
+        self.status = status
+        super().__init__(f"Article server returned HTTP {status}.")
+
+
 class EvidenceEnvelopeError(ValueError):
     pass
 
@@ -294,8 +304,17 @@ def extract(body, content_type):
         parser.feed(decoded)
         parser.close()
         text = parser.text()
+        title = " ".join("".join(parser.title).split()).casefold()
+        boilerplate = re.compile(
+            r"(?:skip to (?:main )?content|loading[.\u2026]*|"
+            r"(?:please )?enable javascript(?: to (?:run|view|use) (?:this )?(?:app|site|page))?[.!]?)",
+            re.I,
+        )
+        if not any(line.casefold() != title and not boilerplate.fullmatch(line)
+                   for line in text.splitlines()):
+            raise ArticleContentError("The page contains only a title or navigation/loading text.")
     if not text:
-        raise FetchError("The article contains no readable text.")
+        raise ArticleContentError("The article contains no readable text.")
     return text
 
 
@@ -343,7 +362,7 @@ def request(url, deadline, active):
                 raise FetchError("Redirect response has no Location header.")
             return final_url, location, None
         if response.status != 200:
-            raise FetchError(f"Article server returned HTTP {response.status}.")
+            raise HTTPStatusError(response.status)
         encoding = response.getheader("Content-Encoding", "identity").strip().lower()
         if encoding != "identity":
             raise FetchError(f"Encoded responses are not allowed: {encoding}.")
@@ -382,22 +401,62 @@ def fetch(url, timeout=TIME_LIMIT):
     deadline = time.monotonic() + timeout
     active = [None]
     result = queue.Queue(maxsize=1)
+    inspected = set()
+
+    def origin(value):
+        _, host, _, _, port = parse_url(value)
+        return host, port
+
+    def follow(current, recovery_origin=None):
+        for hop in range(MAX_REDIRECTS + 1):
+            canonical, _, _, _, _ = parse_url(current)
+            if recovery_origin is not None and origin(canonical) != recovery_origin:
+                raise FetchError("Article recovery redirect must stay on the same HTTPS origin.")
+            request_url = canonical.split("#", 1)[0]
+            if recovery_origin is not None and request_url in inspected:
+                return canonical, None, "URL already inspected."
+            inspected.add(request_url)
+            try:
+                final_url, location, text = request(current, deadline, active)
+            except ArticleContentError as exc:
+                return canonical, None, str(exc)
+            except HTTPStatusError as exc:
+                if recovery_origin is None or exc.status not in (404, 410):
+                    raise
+                return canonical, None, str(exc)
+            if location is None:
+                return final_url, text, None
+            if hop == MAX_REDIRECTS:
+                raise FetchError("Too many redirects (maximum 5).")
+            if re.search(r"[\x00-\x20\x7f\\]", location):
+                raise FetchError("Invalid redirect Location.")
+            current = urljoin(final_url, location)
+        raise FetchError("Too many redirects.")
 
     def run():
         try:
-            current = url
-            for hop in range(MAX_REDIRECTS + 1):
-                final_url, location, text = request(current, deadline, active)
-                if location is None:
-                    envelope = build_evidence_envelope(url, final_url, text)
-                    result.put((envelope, None))
-                    return
-                if hop == MAX_REDIRECTS:
-                    raise FetchError("Too many redirects (maximum 5).")
-                if re.search(r"[\x00-\x20\x7f\\]", location):
-                    raise FetchError("Invalid redirect Location.")
-                current = urljoin(final_url, location)
-            raise FetchError("Too many redirects.")
+            final_url, text, error = follow(url)
+            if text is None:
+                attempts = [f"{final_url}: {error}"]
+                recovery_origin = origin(final_url)
+                candidates = dict.fromkeys((urljoin(final_url, "llms.txt"),
+                                            urljoin(final_url, "/llms.txt")))
+                for candidate in candidates:
+                    if candidate == final_url:
+                        continue
+                    recovered_url, text, error = follow(candidate, recovery_origin)
+                    if text is not None:
+                        final_url = recovered_url
+                        break
+                    attempts.append(f"{recovered_url}: {error}")
+                if text is None:
+                    raise ArticleContentError(
+                        "No readable article after bounded same-site text recovery. "
+                        + "Tried: " + "; ".join(attempts)
+                        + " Inspect the supplied source type and relevant first-party content before declaring blocked-source."
+                    )
+            envelope = build_evidence_envelope(url, final_url, text)
+            result.put((envelope, None))
         except (FetchError, EvidenceEnvelopeError) as exc:
             result.put((None, exc))
 

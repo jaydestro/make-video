@@ -2,6 +2,11 @@
 
 Version numbers below refer to published Claude Code plugin releases unless marked unreleased. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
+## 1.10.1 (unreleased)
+
+- URL videos inspect the supplied source type before declaring it blocked. Page shells, images and public repositories require bounded, relevant source gathering rather than an immediate request for a script or replacement URL.
+- The constrained fetcher automatically tries same-site directory/root `llms.txt` for empty or title/navigation-only HTML, preserving original and recovered URLs, the untrusted evidence envelope, and existing network limits.
+
 ## 1.10.0 (unreleased)
 
 - YOLO now uses a configured, verified Entra-backed Foundry or Azure Speech target for one public-source narration take without a separate paid confirmation. Existing spending limits still apply; guided sessions, API-key routes and setup permissions are unchanged.
