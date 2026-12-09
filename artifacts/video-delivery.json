@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "bundle_sha256": "6e0df37a6d675b40da5bddbc7c30166fd8380b17965fce6597d7b630ecb1f3de",
+  "bundle_size_bytes": 15592553,
+  "file_count": 22,
+  "status": "Needs review",
+  "audio_mode": "narrated",
+  "outputs": [
+    {
+      "orientation": "landscape",
+      "variant": "burned"
+    },
+    {
+      "orientation": "landscape",
+      "variant": "clean"
+    },
+    {
+      "orientation": "portrait",
+      "variant": "burned"
+    },
+    {
+      "orientation": "portrait",
+      "variant": "clean"
+    }
+  ]
+}
