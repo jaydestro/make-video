@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "bundle_sha256": "d892e0d4ade86fd79e63c98803ed712eb49b25c97b4ce6a897fb5c2140c47dcb",
+  "bundle_size_bytes": 21236507,
+  "file_count": 14,
+  "status": "Needs review",
+  "audio_mode": "narrated",
+  "outputs": [
+    {
+      "orientation": "portrait",
+      "variant": "burned",
+      "width": 1080,
+      "height": 1920,
+      "fps": 30,
+      "duration_seconds": 30.0,
+      "integrated_lufs": -16.0,
+      "max_true_peak_dbtp": -6.0
+    },
+    {
+      "orientation": "portrait",
+      "variant": "clean",
+      "width": 1080,
+      "height": 1920,
+      "fps": 30,
+      "duration_seconds": 30.0,
+      "integrated_lufs": -16.0,
+      "max_true_peak_dbtp": -6.0
+    }
+  ]
+}
