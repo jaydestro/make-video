@@ -24,6 +24,7 @@ SUBJECT_THEME_PACKS = {
 }
 PREFERENCE_FIELDS = frozenset({
     "authoringModel",
+    "designSkill",
     "speechRoute",
     "speechAuth",
     "speechModel",
@@ -151,6 +152,8 @@ def _preferences(values):
         raise ValueError("cosmosAppearance must be 'light' or 'dark'")
     if "speechAuth" in preferences and preferences["speechAuth"] not in SPEECH_AUTH_METHODS:
         raise ValueError("speechAuth must be 'entra' or 'key'")
+    if "designSkill" in preferences and preferences["designSkill"] not in ("impeccable", "frontend-design", "none"):
+        raise ValueError("designSkill must be 'impeccable', 'frontend-design' or 'none'")
     return preferences
 
 

@@ -16,7 +16,7 @@ Read the user's request, not just slash-command arguments. A skill picker select
 | Request after selecting the skill | Action |
 | --- | --- |
 | `help` | Return only the [keyword glossary](#keyword-glossary) and stop. Do not start intake, look up projects or defaults, run a proof, or render anything. |
-| `onboarding` or "check video readiness" | Follow the [workspace setup interview](references/readiness.md). Inspect this host, help the user choose preferences, and prove only the selected, authorized route. Show/save/clear defaults alone never runs a proof. |
+| `onboarding` or "check video readiness" | Follow the [workspace setup interview](references/readiness.md). Inspect this host, offer [Impeccable for visual critique](references/readiness.md#choose-an-optional-design-skill) alongside the other preferences, and prove only the selected, authorized route. Show/save/clear defaults alone never runs a proof. |
 | `theme-pack`, `theme-pack create [short/full]`, or "create a theme pack" | Follow [theme packs](references/theme-packs.md). List or create a visual brief only; no media, provider or readiness action. |
 | `voices`, `voices more` or `voices <name>` | Follow the readiness reference for the chosen narration provider. If no provider was chosen or saved, ask local or Foundry first. Browse only; do not install or synthesize. |
 | `foundry` or "Set up Foundry for narration" without a video request | Check the existing route and present the operator handoff for missing setup in the voice reference. Recheck after the operator acts; do not start an interview or synthesize a sample without permission. |

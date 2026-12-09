@@ -1023,6 +1023,17 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
                 if result["mode"] == "yolo":
                     self.assertIn("report-blocker", result["actions"])
 
+    def test_design_skill_is_an_optional_preference_not_install_permission(self):
+        profile = onboarding_policy.apply_defaults({}, "save", {"designSkill": "impeccable"})["profile"]
+        plan = onboarding_policy.plan_video(
+            "yolo", "https://example.com/article", profile, overrides={"designSkill": "none"},
+            requested_actions={"install-package"})
+        self.assertEqual(profile["designSkill"], "impeccable")
+        self.assertEqual(plan["resolvedPreferences"]["designSkill"], "none")
+        self.assertEqual(plan["blockedActions"], ["install-package"])
+        with self.assertRaisesRegex(ValueError, "designSkill"):
+            onboarding_policy.apply_defaults({}, "save", {"designSkill": "some-installer"})
+
     def test_configured_entra_yolo_is_bound_to_one_public_take_on_the_checked_target(self):
         voice = {"speechRoute": "azure-speech", "speechModel": "MAI-Voice-2",
                  "voice": "en-US-Ethan:MAI-Voice-2"}

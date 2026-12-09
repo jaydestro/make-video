@@ -86,7 +86,7 @@ Use `/make-video onboarding save defaults: Foundry narration, choose the voice p
 
 ## Optional design skills
 
-Onboarding can recommend a design skill to add art direction and critique to your videos. These are separate projects with their own licenses: they guide hierarchy, typography, color and layout, but they don't render, narrate or encode, and a design verdict never replaces reviewing the finished cut. Install one alongside `make-video`, then reload skills or start a new chat.
+During [onboarding](../.github/skills/make-video/references/readiness.md#choose-an-optional-design-skill), choose **Impeccable** for visual critique, **Frontend Design** for new HTML scenes, or **Neither**. Choose **Save for this workspace** to reuse the choice. Choosing a skill does not install it. These are separate projects with their own licenses; they do not render, narrate or replace reviewing the finished cut.
 
 | Skill | Use it for | Install |
 | --- | --- | --- |
