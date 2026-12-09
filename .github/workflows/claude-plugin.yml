@@ -5,11 +5,9 @@ on:
       - '.github/skills/make-video/**'
       - '.github/skills/.claude-plugin/plugin.json'
       - 'LICENSE'
-      - '.github/workflows/**'
-      - 'tests/**'
-      - 'scripts/**'
-      - 'examples/voices/**'
-      - 'examples/moonshift/**'
+      - '.github/workflows/claude-plugin.yml'
+      - 'scripts/package_plugin.py'
+      - 'tests/test_plugin_release.py'
   push:
     branches: [main]
     paths:
@@ -19,6 +17,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   package:
@@ -32,14 +34,7 @@ jobs:
       - name: Check plugin changes and build ZIP
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          changed=$(git diff --name-only "$BASE" HEAD -- \
-            .github/skills/make-video/ .github/skills/.claude-plugin/plugin.json LICENSE)
-          if [ -n "$changed" ]; then
-            python3 scripts/package_plugin.py --base "$BASE" --out dist
-          else
-            python3 scripts/package_plugin.py --out dist
-          fi
+        run: python3 scripts/package_plugin.py --base "$BASE" --out dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: claude-plugin

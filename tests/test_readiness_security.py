@@ -236,7 +236,8 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
                         self.assertTrue(
                             onboarding_policy.action_consents(
                                 action, fixture["speechRoute"])
-                            <= set(fixture["perProjectConsent"])
+                            <= (set(fixture["perProjectConsent"])
+                                | set(fixture.get("automaticAuthorizations", ())))
                         )
 
     def test_revision_requires_and_preserves_existing_brief(self):
@@ -610,6 +611,20 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         self.assertIn("resume-video", plan["actions"])
         self.assertIn("synthesize", plan["blockedActions"])
 
+    def test_yolo_url_is_narrated_unless_this_request_explicitly_says_no_narration(self):
+        url = "https://example.com/article"
+        for profile in ({}, {"speechRoute": "none"}):
+            with self.subTest(profile=profile):
+                plan = onboarding_policy.plan_video(
+                    "yolo", url, profile, requested_actions={"resume-video"})
+                self.assertIn("report-blocker", plan["actions"])
+                self.assertIn("resume-video", plan["blockedActions"])
+        explicit = onboarding_policy.plan_video(
+            "yolo", url, {}, overrides={"speechRoute": "none"},
+            requested_actions={"resume-video"})
+        self.assertIn("resume-video", explicit["actions"])
+        self.assertNotIn("report-blocker", explicit["actions"])
+
     def test_theme_defaults_yolo_override_and_revision_precedence(self):
         url = "https://example.com/article"
         saved = onboarding_policy.apply_defaults(
@@ -636,6 +651,89 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         self.assertEqual(plan["resolvedPreferences"]["visualRoute"], "host")
         self.assertNotIn("visualModel", plan["resolvedPreferences"])
         self.assertEqual(plan["resolvedPreferences"]["speechModel"], "MAI-Voice-2")
+
+    def test_cosmos_subject_default_is_not_a_url_rule_or_permission(self):
+        profile = {"speechRoute": "local"}
+        for mode in ("interview", "yolo"):
+            with self.subTest(mode=mode):
+                url = "https://example.com/article" if mode == "yolo" else None
+                plan = onboarding_policy.plan_video(
+                    mode, url, profile, verified_primary_subject="Azure Cosmos DB",
+                    onboarding_marker=self.MARKER, requested_actions={"synthesize"})
+                self.assertEqual(plan["resolvedPreferences"]["themePack"], "azure-cosmos-db")
+                self.assertEqual(plan["preferenceSources"]["themePack"], "subject-default")
+                self.assertEqual(plan["blockedActions"], ["synthesize"])
+        self.assertNotIn("themePack", profile)
+        for subject in (None, "Microsoft Fabric"):
+            plan = onboarding_policy.plan_video(
+                "yolo", "https://example.com/azure/cosmos-db", profile,
+                verified_primary_subject=subject, onboarding_marker=self.MARKER)
+            self.assertEqual(plan["resolvedPreferences"]["themePack"], "neutral")
+        first_run = onboarding_policy.plan_video(
+            "interview", None, {}, verified_primary_subject="Azure Cosmos DB")
+        self.assertTrue(first_run["onboardingRequired"])
+        self.assertEqual(first_run["resolvedPreferences"]["themePack"], "neutral")
+
+    def test_cosmos_subject_never_overrides_a_theme_choice_or_revision(self):
+        base = {"speechRoute": "local"}
+
+        def plan(mode, settings, **kwargs):
+            return onboarding_policy.plan_video(
+                mode, None, settings, verified_primary_subject="Azure Cosmos DB",
+                onboarding_marker=self.MARKER, **kwargs)["resolvedPreferences"]
+
+        self.assertEqual(plan("interview", {**base, "themePack": "neutral"})["themePack"], "neutral")
+        self.assertEqual(plan("yolo", base, overrides={"themePack": "my-team"})["themePack"], "my-team")
+        self.assertNotIn("themePack", plan("yolo", {**base, "yoloThemeSource": "source"}))
+        self.assertEqual(plan("revision", base, existing_brief={})["themePack"], "neutral")
+        self.assertEqual(plan("revision", base, existing_brief={"themePack": "my-team"})["themePack"], "my-team")
+
+    def test_interview_asks_for_cosmos_appearance_only_if_unanswered(self):
+        subject = {"verified_primary_subject": "Azure Cosmos DB"}
+        base = {"speechRoute": "local"}
+        prompt = self.returning_video(base, **subject)
+        self.assertTrue(prompt["askCosmosAppearance"])
+        self.assertNotIn("cosmosAppearance", prompt["resolvedPreferences"])
+        for settings, overrides in (({**base, "cosmosAppearance": "light"}, {}),
+                                    (base, {"cosmosAppearance": "light"})):
+            result = self.returning_video(settings, overrides=overrides, **subject)
+            self.assertFalse(result["askCosmosAppearance"])
+            self.assertEqual(result["resolvedPreferences"]["cosmosAppearance"], "light")
+        neutral = self.returning_video({**base, "cosmosAppearance": "dark"})
+        self.assertFalse(neutral["askCosmosAppearance"])
+        self.assertNotIn("cosmosAppearance", neutral["resolvedPreferences"])
+
+    def test_yolo_cosmos_appearance_uses_job_then_workspace_then_dark(self):
+        base = {"speechRoute": "local"}
+        saved = onboarding_policy.apply_defaults(base, "save", {"cosmosAppearance": "light"})["profile"]
+        for profile, overrides, value, source in [
+                (base, {}, "dark", "theme-default"),
+                (saved, {}, "light", "workspace-default"),
+                (saved, {"cosmosAppearance": "dark"}, "dark", "per-video"),
+        ]:
+            with self.subTest(source=source):
+                plan = onboarding_policy.plan_video(
+                    "yolo", "https://example.com/article", profile, overrides=overrides,
+                    onboarding_marker=self.MARKER, verified_primary_subject="Azure Cosmos DB")
+                self.assertFalse(plan["askCosmosAppearance"])
+                self.assertEqual(plan["resolvedPreferences"]["cosmosAppearance"], value)
+                self.assertEqual(plan["preferenceSources"]["cosmosAppearance"], source)
+        self.assertEqual(saved, {**base, "cosmosAppearance": "light"})
+        with self.assertRaisesRegex(ValueError, "cosmosAppearance"):
+            onboarding_policy.apply_defaults(base, "save", {"cosmosAppearance": "unknown"})
+
+    def test_cosmos_revision_keeps_appearance_or_legacy_snapshot(self):
+        workspace = {"themePack": "azure-cosmos-db", "cosmosAppearance": "dark"}
+        old_brief = {"themePack": "azure-cosmos-db"}
+        for existing, override, expected in [
+                (old_brief, {}, None),
+                ({**old_brief, "cosmosAppearance": "light"}, {}, "light"),
+                (old_brief, {"cosmosAppearance": "dark"}, "dark"),
+        ]:
+            plan = onboarding_policy.plan_video("revision", None, workspace,
+                                                existing_brief=existing, overrides=override)
+            self.assertFalse(plan["askCosmosAppearance"])
+            self.assertEqual(plan["resolvedPreferences"].get("cosmosAppearance"), expected)
 
     def test_yolo_can_match_article_without_applying_workspace_branding(self):
         profile = onboarding_policy.apply_defaults(
@@ -673,6 +771,137 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         self.assertIsNone(plan["setupOffer"])
         self.assertEqual(plan["protectedActions"], ["synthesize"])
         self.assertNotIn("invoke-onboarding", plan["actions"])
+
+    def test_copilot_issue_yolo_uses_local_and_casts_without_saved_speech_settings(self):
+        for route in ("foundry", "local"):
+            with self.subTest(saved_route=route):
+                profile = {
+                    "speechRoute": route, "speechModel": "previous-model",
+                    "voice": "previous-voice", "orientation": "portrait",
+                }
+                plan = onboarding_policy.plan_video(
+                    "yolo", "https://example.com/article", profile,
+                    copilot_issue_assignment=True, onboarding_marker=self.MARKER,
+                    per_project_consent={"synthesize", "sendText"},
+                    requested_actions={"synthesize", "sendText"})
+                self.assertEqual(plan["speechRoute"], "local")
+                settings = plan["resolvedPreferences"]
+                self.assertEqual(settings["speechModel"], "kokoro")
+                self.assertEqual(settings["voice"], "auto")
+                self.assertEqual(settings["orientation"], "portrait")
+                self.assertEqual(plan["protectedActions"], ["synthesize"])
+                self.assertEqual(plan["blockedActions"], ["sendText"])
+                self.assertEqual(profile["speechRoute"], route)
+                self.assertEqual(profile["voice"], "previous-voice")
+
+    def test_copilot_issue_yolo_is_headless_and_authorizes_only_local_setup_and_synthesis(self):
+        for setup_complete, consent in ((False, {"synthesize"}), (True, set()),
+                                        (True, {"synthesize"})):
+            with self.subTest(setup_complete=setup_complete, consent=consent):
+                profile = {}
+                plan = onboarding_policy.plan_video(
+                    "yolo", "https://example.com/article", profile,
+                    overrides={"voice": "af_bella"},
+                    copilot_issue_assignment=True, session_setup_complete=setup_complete,
+                    per_project_consent=consent,
+                    requested_actions={"synthesize", "install-package", "download-model"})
+                self.assertEqual(plan["speechRoute"], "local")
+                self.assertEqual(plan["resolvedPreferences"]["voice"], "af_bella")
+                self.assertEqual(plan["preferenceSources"]["voice"], "per-video")
+                self.assertFalse(plan["onboardingRequired"])
+                self.assertEqual(plan["automaticAuthorizations"],
+                                 ["download-model", "install-package", "synthesize"])
+                self.assertEqual(plan["protectedActions"],
+                                 ["download-model", "install-package", "synthesize"])
+                self.assertEqual(plan["permissionsRequired"], [])
+                self.assertEqual(profile, {})
+
+    def test_cloud_worker_interview_skips_route_onboarding_and_keeps_synthesis_consent(self):
+        profile = {"speechRoute": "foundry", "voice": "alloy"}
+        requested = {"install-package", "download-model", "synthesize", "resume-video"}
+        for consent in (set(), {"synthesize"}):
+            with self.subTest(consent=consent):
+                plan = onboarding_policy.plan_video(
+                    "interview", None, profile, copilot_issue_assignment=True,
+                    per_project_consent=consent, requested_actions=requested)
+                self.assertFalse(plan["onboardingRequired"])
+                self.assertEqual(plan["speechRoute"], "local")
+                self.assertEqual(plan["resolvedPreferences"]["voice"], "auto")
+                self.assertEqual(plan["automaticAuthorizations"],
+                                 ["download-model", "install-package"])
+                self.assertIn("resume-video", plan["actions"])
+                self.assertEqual("synthesize" in plan["protectedActions"], bool(consent))
+        recording = onboarding_policy.plan_video(
+            "interview", None, profile, overrides={"speechRoute": "recording"},
+            copilot_cloud_worker=True, requested_actions={"install-package"})
+        self.assertEqual(recording["speechRoute"], "recording")
+        self.assertEqual(recording["automaticAuthorizations"], [])
+        self.assertEqual(recording["blockedActions"], ["install-package"])
+
+    def test_cloud_worker_rejects_unverified_remote_routes_and_leaves_revisions_unchanged(self):
+        profile = {"speechRoute": "foundry", "voice": "alloy"}
+        for mode, route in (("yolo", "foundry"), ("yolo", "azure-speech"),
+                            ("yolo", "recording"), ("yolo", "none"),
+                            ("interview", "foundry"), ("interview", "azure-speech")):
+            with self.subTest(mode=mode, route=route):
+                with self.assertRaisesRegex(ValueError, "requires local narration"):
+                    onboarding_policy.plan_video(
+                        mode, "https://example.com/article", profile,
+                        overrides={"speechRoute": route}, copilot_issue_assignment=True,
+                        onboarding_marker=self.MARKER)
+        revision = onboarding_policy.plan_video(
+            "revision", None, profile, existing_brief=profile, copilot_issue_assignment=True,
+            requested_actions={"install-package", "synthesize"},
+            per_project_consent={"synthesize"})
+        self.assertEqual(revision["speechRoute"], "foundry")
+        self.assertEqual(revision["resolvedPreferences"]["voice"], "alloy")
+        self.assertEqual(revision["automaticAuthorizations"], [])
+        self.assertEqual(revision["blockedActions"], ["install-package", "synthesize"])
+
+    def test_cloud_worker_keeps_onboarded_entra_route_only_with_verified_login(self):
+        url = "https://example.com/article"
+        entra = {"speechRoute": "foundry", "speechModel": "gpt-4o-mini-tts", "voice": "alloy"}
+        requested = {"install-package", "synthesize"}
+        for consent in (set(), onboarding_policy.FOUNDRY_SYNTHESIS_CONSENTS):
+            with self.subTest(consent=consent):
+                plan = onboarding_policy.plan_video(
+                    "yolo", url, entra, onboarding_marker=self.MARKER,
+                    copilot_cloud_worker=True, azure_login_verified=True,
+                    per_project_consent=consent, requested_actions=requested)
+                self.assertFalse(plan["onboardingRequired"])
+                self.assertEqual(plan["speechRoute"], "foundry")
+                self.assertEqual(plan["resolvedPreferences"]["voice"], "alloy")
+                self.assertEqual(plan["automaticAuthorizations"], [])
+                self.assertIn("install-package", plan["blockedActions"])
+                self.assertEqual("synthesize" in plan["protectedActions"], bool(consent))
+        explicit = onboarding_policy.plan_video(
+            "interview", None, entra, overrides={"speechRoute": "azure-speech"},
+            onboarding_marker=self.MARKER, copilot_cloud_worker=True,
+            azure_login_verified=True)
+        self.assertEqual(explicit["speechRoute"], "azure-speech")
+        for profile, marker, verified in (
+                (entra, self.MARKER, False),
+                (entra, self.MARKER, "yes"),
+                (entra, None, True),
+                ({**entra, "speechAuth": "key"}, self.MARKER, True)):
+            with self.subTest(profile=profile, marker=marker, verified=verified):
+                plan = onboarding_policy.plan_video(
+                    "yolo", url, profile, onboarding_marker=marker,
+                    copilot_cloud_worker=True, azure_login_verified=verified,
+                    per_project_consent=onboarding_policy.FOUNDRY_SYNTHESIS_CONSENTS,
+                    requested_actions={"install-package", "synthesize", "sendText"})
+                self.assertEqual(plan["speechRoute"], "local")
+                self.assertEqual(plan["resolvedPreferences"]["voice"], "auto")
+                self.assertNotIn("speechAuth", plan["resolvedPreferences"])
+                self.assertEqual(plan["protectedActions"], ["install-package", "synthesize"])
+                self.assertEqual(plan["blockedActions"], ["sendText"])
+        with self.assertRaisesRegex(ValueError, "requires Entra ID"):
+            onboarding_policy.plan_video(
+                "yolo", url, entra, overrides={"speechAuth": "key"},
+                onboarding_marker=self.MARKER, copilot_cloud_worker=True,
+                azure_login_verified=True)
+        with self.assertRaisesRegex(ValueError, "speechAuth"):
+            onboarding_policy.apply_defaults(entra, "save", {"speechAuth": "token"})
 
     def test_one_off_setup_unlocks_only_current_chat_and_preserves_overrides(self):
         profile = {"speechRoute": "foundry", "speechModel": "saved-model"}
@@ -767,6 +996,31 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         failures = "\n".join(onboarding_policy.check_contract(report))
         self.assertIn("unverified URL-only YOLO did not block speech work despite consent", failures)
         self.assertNotIn("unauthorized protected action synthesize", failures)
+
+    def test_checker_rejects_issue_authorization_outside_local_copilot_yolo(self):
+        report = onboarding_policy.smoke_contract()
+        target = next(fixture for fixture in report["fixtures"]
+                      if fixture["name"] == "Copilot issue YOLO is headless")
+        target["speechRoute"] = "foundry"
+        failures = onboarding_policy.check_contract(report)
+        self.assertIn("Copilot issue YOLO is headless: invalid automatic cloud authorization",
+                      failures)
+
+    def test_checker_rejects_automatic_synthesis_without_confirmed_cloud_worker(self):
+        report = onboarding_policy.smoke_contract()
+        name = "Direct Copilot cloud YOLO is headless"
+        target = next(fixture for fixture in report["fixtures"] if fixture["name"] == name)
+        target["copilotCloudWorker"] = False
+        self.assertIn(f"{name}: invalid automatic cloud authorization",
+                      onboarding_policy.check_contract(report))
+
+    def test_checker_rejects_cloud_remote_route_without_verified_azure_login(self):
+        report = onboarding_policy.smoke_contract()
+        name = "Copilot cloud worker keeps onboarded Entra route with verified Azure login"
+        target = next(fixture for fixture in report["fixtures"] if fixture["name"] == name)
+        target["azureLoginVerified"] = False
+        self.assertIn(f"{name}: cloud remote route without a verified Azure login",
+                      onboarding_policy.check_contract(report))
 
     def test_transfer_and_spend_consent_does_not_grant_synthesis(self):
         plan = self.returning_video(

@@ -2,6 +2,45 @@
 
 Version numbers below refer to published Claude Code plugin releases unless marked unreleased. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
+## 1.6.0 (unreleased)
+
+- On a confirmed GitHub Copilot cloud worker, make every new video there without asking where to run it or handing it off again. Recognize direct tasks by the cloud-agent runtime's environment as well as issue assignments.
+- On a cloud worker, narrate with local Kokoro unless Entra onboarding is complete and the worker's Azure login is verified for that identity. The video request approves setting up the reviewed FFmpeg, Python 3.13, hash-locked Kokoro runtime and hash-verified model files on that worker only; a failed step stops the job without switching providers.
+- Add a **Make a video** issue template and a matching empty video brief that starts with `/make-video`. When only a title and source article are filled in, the agent decides the rest as in YOLO.
+- When a firewall blocks a URL the video requires, stop and tell the operator the exact URL and the narrowest allowlist rule. Only the repository owner can approve the change; the agent never changes firewall settings itself. Optional assets fall back without asking.
+- Explain what happens when GitHub's default policy blocks the `pull_request_target` delivery publisher in a public repository. The run ends in a startup failure. The agent reports **Delivery blocked** and asks a repository owner to allow that event for `video-delivery.yml` only.
+
+## 1.5.0 (unreleased)
+
+- Skip interactive onboarding for YOLO videos on confirmed GitHub Copilot cloud workers, including requests launched directly without an issue. Use staged local Kokoro by default and still verify the worker before production.
+
+## 1.4.2 (unreleased)
+
+- Run the focused issue-video publisher with `pull_request_target` so delivery does not wait for full CI or first-time PR approval. Treat generated bundles as temporary delivery-branch data and never merge them into `main`.
+- Automatically mark a draft issue-video delivery PR ready for review after verified upload and the delivery comment succeed.
+
+## 1.4.1 (unreleased)
+
+- Upload verified Copilot video ZIPs as PR delivery artifacts; post a comment with the download link, checksum and exact paths to bundled outputs. Keep artifacts on the delivery branch for the requester to download; the PR need not be merged.
+
+## 1.4.0 (unreleased)
+
+- Package every completed video delivery as a verified ZIP and return a PR comment download link for Copilot deliveries.
+- Verify large ZIP members in bounded memory.
+
+## 1.3.1 (unreleased)
+
+- Let YOLO video jobs assigned to GitHub Copilot from an issue complete the local narration proof and full take without an interactive consent prompt. Other flows still require separate authorization.
+
+## 1.3.0
+
+- New videos primarily about Azure Cosmos DB use its theme when no theme is chosen. Interview offers light or dark; YOLO honors per-video and workspace choices, otherwise uses dark without asking. Existing cuts keep their appearance.
+- Microsoft service diagrams prefer exact, permitted Azure, Fabric and Entra icons from verified local copies or official collections. No icon kit or font installation is required.
+
+## 1.2.16
+
+- Use local Kokoro narration for YOLO jobs assigned to GitHub Copilot from an issue. Honor a requested local voice or let Copilot cast one without falling back to hosted speech.
+
 ## 1.2.15
 
 - Guide local Azure OpenAI onboarding through reusing an approved deployment or setting up the exact model and an Entra-only account when needed, without passing keys.
