@@ -133,6 +133,42 @@ class PackageDelivery(unittest.TestCase):
             "max_true_peak_dbtp": -5.2,
         }])
 
+    def _set_audio_mode(self, mode):
+        report = json.loads(self.qa.read_text(encoding="utf-8"))
+        report["audio_mode"] = mode
+        self.qa.write_text(json.dumps(report), encoding="utf-8")
+
+    def test_no_narration_cut_needs_text_alternative_not_speech_captions(self):
+        self._set_audio_mode("music-only")
+        for name in ("captions.srt", "captions.vtt"):
+            (self.variant / name).unlink()
+        (self.completed / "transcript.txt").unlink()
+        with self.assertRaisesRegex(ValueError, "text-alternative.txt"):
+            package_delivery.build_bundle(self.completed, self.qa)
+        (self.completed / "text-alternative.txt").write_text("Frito.\n", encoding="utf-8")
+        pr_bundle = self.root / "artifacts/video-delivery.zip"
+        target = package_delivery.build_bundle(self.completed, self.qa, pr_copy=pr_bundle)
+        with zipfile.ZipFile(target) as archive:
+            names = set(archive.namelist())
+        self.assertIn("text-alternative.txt", names)
+        self.assertIn("portrait/burned/video.mp4", names)
+        self.assertFalse({"transcript.txt", "portrait/burned/captions.srt",
+                          "portrait/burned/captions.vtt"} & names)
+        metadata = json.loads(pr_bundle.with_suffix(".json").read_text(encoding="utf-8"))
+        self.assertEqual(metadata["audio_mode"], "music-only")
+
+    def test_no_narration_captions_must_be_a_complete_pair(self):
+        self._set_audio_mode("silent")
+        (self.completed / "text-alternative.txt").write_text("Frito.\n", encoding="utf-8")
+        (self.variant / "captions.vtt").unlink()
+        with self.assertRaisesRegex(ValueError, "both SRT and WebVTT"):
+            package_delivery.build_bundle(self.completed, self.qa)
+
+    def test_rejects_unknown_audio_mode(self):
+        self._set_audio_mode("none")
+        with self.assertRaisesRegex(ValueError, "audio_mode"):
+            package_delivery.build_bundle(self.completed, self.qa)
+
     def test_requires_at_least_one_video_variant(self):
         import shutil
         shutil.rmtree(self.variant)

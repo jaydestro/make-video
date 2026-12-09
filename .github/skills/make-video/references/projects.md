@@ -6,6 +6,8 @@
 
 ### Where files go
 
+**NoSQL OS override:** Use `projects/<video-name>/` instead of `.local/<video-name>/`, retaining the versioned layout below. Before writing, verify the path is ignored and untracked; if not, stop and resolve the private destination without changing shared ignore rules. Prepare any requested repository showcase privately first. Do not copy user inputs or generated media into tracked examples, stage them, or upload them without explicit content approval for the destination and visibility. A normal video request does not authorize a showcase or PR.
+
 If the user requests a **sample for the repository or README**, deliver the showcase in a version-controlled `examples/<sample-name>/` folder, not only in `.local`. Include the playable cuts, captions, thumbnails, and the sources and instructions needed to reproduce them. Link to the repository files from the README and give their absolute local paths in chat. Private staging files can stay in `.local`; do not publish unrelated inputs or user media without permission.
 
 Reserve one fresh version number (`v1`, `v2`, ...) across assets, work and completed directories; never recycle a number belonging to another run. Use this layout for new interview and YOLO projects:

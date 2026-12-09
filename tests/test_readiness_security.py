@@ -513,8 +513,7 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
             "speechRoute": "foundry", "speechModel": "selected-model", "orientation": "portrait",
         })["profile"]
         requested = onboarding_policy.PROTECTED_ACTIONS | {"resume-video"}
-        for mode, url in (("interview", None), ("yolo", None),
-                          ("yolo", "https://example.com/article")):
+        for mode, url in (("interview", None),):
             with self.subTest(mode=mode, url=url):
                 plan = onboarding_policy.plan_video(
                     mode, url, profile, overrides={"orientation": "landscape"},
@@ -586,7 +585,7 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         plan = onboarding_policy.plan_video(
             "yolo", "https://example.com/article", profile,
             overrides={"authoringModel": "requested-authoring"})
-        self.assertTrue(plan["onboardingRequired"])
+        self.assertFalse(plan["onboardingRequired"])
         self.assertEqual(plan["resolvedPreferences"], {
             **onboarding_policy.SKILL_DEFAULTS, **profile, "authoringModel": "requested-authoring",
         })
@@ -611,6 +610,20 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         self.assertFalse(plan["onboardingRequired"])
         self.assertIn("resume-video", plan["actions"])
         self.assertIn("synthesize", plan["blockedActions"])
+
+    def test_yolo_url_is_narrated_unless_this_request_explicitly_says_no_narration(self):
+        url = "https://example.com/article"
+        for profile in ({}, {"speechRoute": "none"}):
+            with self.subTest(profile=profile):
+                plan = onboarding_policy.plan_video(
+                    "yolo", url, profile, requested_actions={"resume-video"})
+                self.assertIn("report-blocker", plan["actions"])
+                self.assertIn("resume-video", plan["blockedActions"])
+        explicit = onboarding_policy.plan_video(
+            "yolo", url, {}, overrides={"speechRoute": "none"},
+            requested_actions={"resume-video"})
+        self.assertIn("resume-video", explicit["actions"])
+        self.assertNotIn("report-blocker", explicit["actions"])
 
     def test_theme_defaults_yolo_override_and_revision_precedence(self):
         url = "https://example.com/article"
@@ -749,7 +762,7 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
     def test_returning_yolo_url_skips_setup_and_honors_consent(self):
         plan = onboarding_policy.plan_video(
             "yolo", "https://example.com/article", {"speechRoute": "foundry"},
-            onboarding_marker=self.MARKER,
+            yolo_speech_ready=True,
             per_project_consent=onboarding_policy.FOUNDRY_SYNTHESIS_CONSENTS,
             requested_actions={"synthesize"})
         self.assertTrue(plan["urlOnlyYolo"])
@@ -910,18 +923,78 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         self.assertEqual(next_chat["speechRoute"], "foundry")
         self.assertEqual(next_chat["resolvedPreferences"]["speechModel"], "saved-model")
 
-    def test_checker_rejects_first_run_bypass_even_with_full_consent(self):
+    def test_first_run_yolo_uses_verified_foundry_without_onboarding(self):
+        url = "https://example.com/article"
+        choices = {"speechModel": "gpt-4o-mini-tts", "voice": "alloy"}
+        actions = {"resume-video", "synthesize"}
+        for consent in (set(), onboarding_policy.FOUNDRY_SYNTHESIS_CONSENTS):
+            with self.subTest(consent=consent):
+                plan = onboarding_policy.plan_video(
+                    "yolo", url, {}, verified_yolo_foundry=choices,
+                    requested_actions=actions, per_project_consent=consent)
+                self.assertFalse(plan["onboardingRequired"])
+                self.assertIsNone(plan["setupOffer"])
+                self.assertEqual(plan["speechRoute"], "foundry")
+                self.assertEqual(plan["preferenceSources"]["speechRoute"], "verified-host-default")
+                self.assertEqual(plan["resolvedPreferences"]["orientation"], "both")
+                self.assertIn("resume-video", plan["actions"])
+                self.assertEqual("synthesize" in plan["protectedActions"], bool(consent))
+        explicit = onboarding_policy.plan_video(
+            "yolo", url, {"speechRoute": "foundry"},
+            overrides={"speechRoute": "local"}, verified_yolo_foundry=choices,
+            requested_actions=actions, per_project_consent={"synthesize"})
+        self.assertEqual(explicit["speechRoute"], "local")
+        self.assertCountEqual(explicit["blockedActions"], actions)
+
+    def test_yolo_standing_authorization_runs_only_the_approved_narration(self):
+        voice = {"speechRoute": "azure-speech", "speechModel": "MAI-Voice-2",
+                 "voice": "en-US-Ethan:MAI-Voice-2"}
+        target = "verified-speech-resource"
+        grant = {**voice, "target": target, "maxCharacters": 250, "maxCostUsdMicros": 5000}
+        narration = {"target": target, "publicSourceOnly": True, "requests": 1,
+                     "alreadyAttempted": False,
+                     "characters": 250, "estimatedCostUsdMicros": 5000}
+        requested = {"synthesize", "sendText", "spend", "resume-video",
+                     "provision-service", "authenticate"}
+
+        def plan(*, mode="yolo", ready=True, overrides=None, approval=grant, **changes):
+            return onboarding_policy.plan_video(
+                mode, "https://example.com/article", voice, overrides,
+                onboarding_marker=self.MARKER, yolo_speech_ready=ready,
+                yolo_narration={**narration, **changes},
+                yolo_narration_approval=approval, requested_actions=requested)
+
+        approved = plan()
+        self.assertFalse(approved["setupInvoked"])
+        self.assertNotIn("report-blocker", approved["actions"])
+        self.assertEqual(approved["perProjectConsent"], [])
+        self.assertEqual(approved["automaticAuthorizations"], ["sendText", "spend", "synthesize"])
+        self.assertEqual(approved["permissionsRequired"], [])
+        self.assertCountEqual(approved["blockedActions"], {"provision-service", "authenticate"})
+        for changes in (
+            {"approval": None}, {"mode": "interview"}, {"ready": False},
+            {"overrides": {"voice": "other"}}, {"target": "different-resource"},
+            {"publicSourceOnly": False}, {"characters": 251}, {"requests": 2},
+            {"alreadyAttempted": True},
+            {"estimatedCostUsdMicros": 5001}, {"estimatedCostUsdMicros": None},
+        ):
+            with self.subTest(changes=changes):
+                result = plan(**changes)
+                self.assertEqual(result["automaticAuthorizations"], [])
+                self.assertIn("synthesize", result["blockedActions"])
+                self.assertNotIn("invoke-onboarding", result["actions"])
+                if result["mode"] == "yolo":
+                    self.assertIn("report-blocker", result["actions"])
+
+    def test_checker_rejects_unverified_yolo_synthesis_even_with_full_consent(self):
         report = onboarding_policy.smoke_contract()
         target = next(fixture for fixture in report["fixtures"]
-                      if fixture["name"] == "URL-only YOLO requires onboarding")
-        target["onboardingRequired"] = False
+                      if fixture["name"] == "unverified URL-only YOLO blocks synthesis")
         target["actions"].extend(["synthesize", "resume-video"])
         target["blockedActions"].remove("synthesize")
         target["blockedActions"].remove("resume-video")
         failures = "\n".join(onboarding_policy.check_contract(report))
-        self.assertIn("incorrect onboarding gate", failures)
-        self.assertIn("protected action planned before onboarding completion", failures)
-        self.assertIn("video resumed before onboarding completion", failures)
+        self.assertIn("unverified URL-only YOLO did not block speech work despite consent", failures)
         self.assertNotIn("unauthorized protected action synthesize", failures)
 
     def test_checker_rejects_issue_authorization_outside_local_copilot_yolo(self):

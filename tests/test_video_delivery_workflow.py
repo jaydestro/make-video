@@ -52,6 +52,53 @@ class VideoDeliveryWorkflow(unittest.TestCase):
         self.assertIn("--json isDraft --jq .isDraft", workflow[ready_step:])
         self.assertIn("gh pr ready", workflow[ready_step:])
 
+    def test_validator_accepts_narrated_and_no_narration_bundles(self):
+        import json
+        import os
+        import subprocess
+        import sys
+        import tempfile
+        import textwrap
+
+        sys.path.insert(0, str(ROOT / ".github/skills/make-video/scripts"))
+        import package_delivery
+
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        step = workflow.split("- name: Validate bundle and generated output summary", 1)[1]
+        script = textwrap.dedent(step.split("<<'PY'\n", 1)[1].split("\n          PY\n", 1)[0])
+
+        def run(mode):
+            with tempfile.TemporaryDirectory() as temp:
+                root = Path(temp).resolve()
+                completed = root / "completed/v1"
+                variant = completed / "portrait/burned"
+                variant.mkdir(parents=True)
+                shared = ["HANDOFF.md", "poster.jpg", "alt-text.txt",
+                          "transcript.txt" if mode == "narrated" else "text-alternative.txt"]
+                files = ["video.mp4", "thumbnail.jpg"]
+                if mode == "narrated":
+                    files += ["captions.srt", "captions.vtt"]
+                for name in shared:
+                    (completed / name).write_text(f"{name}\n", encoding="utf-8")
+                for name in files:
+                    (variant / name).write_text(f"{name}\n", encoding="utf-8")
+                qa = root / "qa-report.json"
+                qa.write_text(json.dumps({"status": "Needs review", "audio_mode": mode}), encoding="utf-8")
+                package_delivery.build_bundle(completed, qa, pr_copy=root / "pr/artifacts/video-delivery.zip")
+                output = root / "github-output.txt"
+                result = subprocess.run([sys.executable, "-c", script], cwd=root, capture_output=True,
+                                        text=True, env={**os.environ, "GITHUB_OUTPUT": str(output)})
+                return result, output.read_text(encoding="utf-8") if output.exists() else ""
+
+        result, output = run("narrated")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("portrait/burned/captions.vtt", output)
+        result, output = run("music-only")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Audio mode: `music-only`", output)
+        self.assertIn("Text alternative: `text-alternative.txt`", output)
+        self.assertNotIn("captions.srt", output)
+
     def test_delivery_instructions_keep_video_data_off_main(self):
         delivery = DELIVERY.read_text(encoding="utf-8")
         self.assertIn("--pr-copy artifacts/video-delivery.zip", delivery)

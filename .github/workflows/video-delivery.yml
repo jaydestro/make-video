@@ -113,9 +113,21 @@ jobs:
                           member_digest.update(chunk)
                   if member_digest.hexdigest() != checksums[name]:
                       raise SystemExit(f"Checksum mismatch: {name}")
+              audio_mode = metadata.get("audio_mode", "narrated")
+              if audio_mode not in {"narrated", "music-only", "silent"}:
+                  raise SystemExit("Invalid audio mode in the output summary")
+              if "QA/qa-report.json" not in entries:
+                  raise SystemExit("The ZIP is missing required viewer files")
+              try:
+                  qa_report = json.loads(bundle.read("QA/qa-report.json").decode("utf-8"))
+              except (UnicodeError, json.JSONDecodeError):
+                  raise SystemExit("The bundled QA report is not valid UTF-8 JSON")
+              if not isinstance(qa_report, dict) or qa_report.get("audio_mode", "narrated") != audio_mode:
+                  raise SystemExit("Audio mode does not match the bundled QA report")
+              narrated = audio_mode == "narrated"
               shared = {
-                  "HANDOFF.md", "transcript.txt", "poster.jpg", "alt-text.txt",
-                  "QA/qa-report.json",
+                  "HANDOFF.md", "poster.jpg", "alt-text.txt", "QA/qa-report.json",
+                  "transcript.txt" if narrated else "text-alternative.txt",
               }
               if not shared.issubset(entries):
                   raise SystemExit("The ZIP is missing required viewer files")
@@ -126,7 +138,11 @@ jobs:
               if entries - shared - {"QA/verification.json"} == set():
                   raise SystemExit("The ZIP is missing its video variants")
               allowed = shared | {"QA/verification.json"}
-              variant_files = {"video.mp4", "captions.srt", "captions.vtt", "thumbnail.jpg"}
+              caption_files = {"captions.srt", "captions.vtt"}
+              variant_files = {"video.mp4", "thumbnail.jpg"} | caption_files
+              # Speech captions are required only for narrated cuts; no-narration
+              # cuts may include non-speech captions as a complete pair.
+              accepted_sets = [variant_files] if narrated else [variant_files, variant_files - caption_files]
               variant_entries = {}
               for name in entries - allowed:
                   match = re.fullmatch(
@@ -137,8 +153,8 @@ jobs:
                       raise SystemExit(f"Unexpected file in delivery ZIP: {name}")
                   prefix = f"{match.group(1)}/{match.group(2)}"
                   variant_entries.setdefault(prefix, set()).add(match.group(3))
-              if not variant_entries or any(files != variant_files for files in variant_entries.values()):
-                  raise SystemExit("Each included video variant must have its MP4, captions and thumbnail")
+              if not variant_entries or any(files not in accepted_sets for files in variant_entries.values()):
+                  raise SystemExit("Each included video variant must have its MP4, thumbnail and required captions")
               if not entries.issubset(allowed | {
                   f"{prefix}/{name}" for prefix in variant_entries for name in variant_files
               }):
@@ -187,12 +203,15 @@ jobs:
               if listed != video_entries:
                   raise SystemExit("Some bundled videos are missing from the PR summary")
 
+              output_lines.append(f"- Audio mode: `{audio_mode}`")
               zip_file_lines = ["", "### ZIP file locations"]
               for prefix in sorted(variant_entries):
                   for filename in ("video.mp4", "thumbnail.jpg", "captions.srt", "captions.vtt"):
-                      zip_file_lines.append(f"- `{prefix}/{filename}`")
+                      if filename in variant_entries[prefix]:
+                          zip_file_lines.append(f"- `{prefix}/{filename}`")
               for name, label in (
                       ("transcript.txt", "Transcript"),
+                      ("text-alternative.txt", "Text alternative"),
                       ("poster.jpg", "Poster"),
                       ("alt-text.txt", "Alt text"),
                       ("HANDOFF.md", "Editable handoff"),

@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
 import shutil
@@ -15,6 +16,8 @@ import zipfile
 
 VARIANT_FILES = ("video.mp4", "captions.srt", "captions.vtt", "thumbnail.jpg")
 SHARED_FILES = ("HANDOFF.md", "transcript.txt", "poster.jpg", "alt-text.txt")
+AUDIO_MODES = ("narrated", "music-only", "silent")
+CAPTION_FILES = ("captions.srt", "captions.vtt")
 ORIENTATION = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}\Z")
 
 
@@ -28,8 +31,32 @@ def _regular_file(path):
     return path
 
 
+def _load_qa_report(qa_report):
+    try:
+        report = json.loads(Path(qa_report).read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise ValueError("The QA report must be readable UTF-8 JSON") from error
+    if not isinstance(report, dict):
+        raise ValueError("The QA report must contain a JSON object")
+    return report
+
+
+def audio_mode(qa_report):
+    """Return the approved audio mode recorded in the QA report; absent means narrated."""
+    mode = _load_qa_report(qa_report).get("audio_mode", "narrated")
+    if mode not in AUDIO_MODES:
+        raise ValueError(f"QA report audio_mode must be one of: {', '.join(AUDIO_MODES)}")
+    return mode
+
+
 def collect_files(completed_dir, qa_report, verification_report=None):
-    """Return a fixed allowlist of the viewer-facing outputs and QA reports."""
+    """Return a fixed allowlist of the viewer-facing outputs and QA reports.
+
+    Speech captions and the transcript are required only for narrated cuts. An
+    approved no-narration cut requires a text alternative instead, and may carry
+    non-speech captions only as a complete SRT/WebVTT pair.
+    """
+    narrated = audio_mode(qa_report) == "narrated"
     root = Path(completed_dir)
     if root.is_symlink() or not root.is_dir():
         raise ValueError("Completed delivery must be an existing directory, not a symlink")
@@ -41,7 +68,11 @@ def collect_files(completed_dir, qa_report, verification_report=None):
         files.append((source, archive_name))
 
     for name in SHARED_FILES:
+        if name == "transcript.txt" and not narrated:
+            continue
         add(root / name, name)
+    if not narrated:
+        add(root / "text-alternative.txt", "text-alternative.txt")
 
     variants = 0
     for orientation in sorted(root.iterdir()):
@@ -54,7 +85,16 @@ def collect_files(completed_dir, qa_report, verification_report=None):
                 continue
             if variant.is_symlink() or not variant.is_dir():
                 raise ValueError(f"Invalid caption variant directory: {variant.name}")
-            for name in VARIANT_FILES:
+            names = list(VARIANT_FILES)
+            if not narrated:
+                present = [name for name in CAPTION_FILES if os.path.lexists(variant / name)]
+                if len(present) == 1:
+                    raise ValueError(
+                        f"Non-speech captions must include both SRT and WebVTT: {variant.name}"
+                    )
+                if not present:
+                    names = [name for name in names if name not in CAPTION_FILES]
+            for name in names:
                 relative = Path(orientation.name) / variant.name / name
                 add(variant / name, relative.as_posix())
             variants += 1
@@ -103,12 +143,7 @@ def verify_bundle(path, expected_files):
 
 
 def _output_summary(qa_report, files, bundle_path):
-    try:
-        report = json.loads(Path(qa_report).read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError) as error:
-        raise ValueError("The QA report must be readable UTF-8 JSON") from error
-    if not isinstance(report, dict):
-        raise ValueError("The QA report must contain a JSON object")
+    report = _load_qa_report(qa_report)
     status = report.get("status")
     if not isinstance(status, str) or status not in {"Ready", "Needs review", "Blocked", "Incomplete"}:
         status = "Unspecified"
@@ -152,6 +187,7 @@ def _output_summary(qa_report, files, bundle_path):
         "bundle_size_bytes": bundle_path.stat().st_size,
         "file_count": len(files),
         "status": status,
+        "audio_mode": audio_mode(qa_report),
         "outputs": outputs,
     }
 
