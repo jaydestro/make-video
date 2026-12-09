@@ -477,6 +477,52 @@ class KokoroPronunciation(unittest.TestCase):
         self.assertEqual(assets.misaki_from_espeak("bˈɛɾɚ ʔˈe^ɪ t^ʃˈɔ^ɪs"), "bˈɛTəɹ tˈA ʧˈYs")
         self.assertEqual(assets.misaki_from_espeak("həlˈə^ʊ wˈɜːld", british=True), "həlˈQ wˈɜːld")
 
+    def test_british_square_and_near_keep_their_own_vowels(self):
+        self.assertEqual(assets.misaki_from_espeak("skwˈe^ə nˈi^ə fˈe^ɪs", british=True),
+                         "skwˈɛː nˈɪə fˈAs")
+
+    def test_dotted_initials_are_one_word_without_losing_real_stops(self):
+        for text, expected in (
+            ("The U.S. API shows 3.14 on api.example.org.", "The US API shows 3.14 on api.example.org."),
+            ("N.A.S.A. launched from the U.S. Then it returned.", "NASA launched from the US. Then it returned."),
+            ("From the U.S. NASA sent a reply.", "From the US. NASA sent a reply."),
+            ("U.K.\nCatalog", "UK. Catalog"),
+            ("Is it the U.K.?", "Is it the UK?"),
+            ("A U.S.-based team.", "A US-based team."),
+        ):
+            with self.subTest(text=text):
+                espeak = mock.Mock(return_value="t")
+                assets.english_phonemes(text, espeak=espeak)
+                espeak.assert_called_once_with(expected, False)
+
+    def test_dotted_initials_honor_lexicon_and_keep_sentence_punctuation(self):
+        for key in ("US", "U.S", "U.S."):
+            with self.subTest(key=key):
+                espeak = mock.Mock(return_value="t")
+                actual = assets.english_phonemes("U.S. maps from the U.S.", lexicon={key: "jˈuɛs"},
+                                                 espeak=espeak)
+                espeak.assert_called_once_with("maps from the", False)
+                self.assertEqual(actual, "jˈuɛs t jˈuɛs.")
+
+    def test_synthesis_keeps_model_spacing_and_overlaps_only_beyond_the_phoneme_limit(self):
+        config = types.SimpleNamespace(MAX_PHONEME_LENGTH=9)
+        for voice, british, lang, count, overlap in (
+            ("af_heart", False, "en-us", 1, False),
+            ("bm_george", True, "en-gb", 4, False),
+            ("bm_george", True, "en-gb", 5, True),
+        ):
+            with self.subTest(voice=voice, count=count), mock.patch.dict(sys.modules, {"kokoro_onnx.config": config}):
+                espeak = mock.Mock(return_value="t" * count + ".")
+                engine = mock.Mock()
+                with mock.patch.object(assets, "_espeak", espeak):
+                    audio = assets.synthesize_english(engine, "Orbit, go.", voice, speed=1.15,
+                                                      lexicon={"Orbit": "ˈɔ"})
+                espeak.assert_called_once_with("go.", british)
+                engine.create.assert_called_once_with("ˈɔ, " + "t" * count + ".", voice=voice, lang=lang,
+                                                      speed=1.15, is_phonemes=True, sentence_pause=0.0,
+                                                      clause_pause=0.0, continuous=overlap)
+                self.assertIs(audio, engine.create.return_value)
+
     def test_lexicon_overrides_words_and_keeps_sentence_context(self):
         calls = []
 

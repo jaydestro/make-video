@@ -33,7 +33,7 @@ spec = importlib.util.spec_from_file_location("make_video_kokoro_assets", sys.ar
 assets = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(assets)
 engine = assets.load_kokoro(sys.argv[1], sys.argv[2])
-audio, rate = engine.create("Hello, world!", voice="af_heart", lang="en-us", speed=1.0)
+audio, rate = assets.synthesize_english(engine, "Hello, world!", "af_heart")
 with wave.open(sys.argv[3], "wb") as w:
     w.setparams((1, 2, rate, 0, "NONE", ""))
     w.writeframes((audio.clip(-1, 1) * 32767).astype("<i2").tobytes())

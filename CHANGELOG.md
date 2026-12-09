@@ -6,6 +6,7 @@ Version numbers below refer to published Claude Code plugin releases unless mark
 
 - YOLO now uses a configured, verified Entra-backed Foundry or Azure Speech target for one public-source narration take without a separate paid confirmation. Existing spending limits still apply; guided sessions, API-key routes and setup permissions are unchanged.
 - Onboarding now offers Impeccable for visual critique, Frontend Design for HTML scenes, or neither. You can save the choice without installing anything.
+- Local Kokoro narration keeps the voice's own pauses, carries context across long passages, and handles dotted initials and British vowels in words like *square* and *near*. Speech SDK setup now checks the exporter's Entra credential before the paid request.
 
 ## 1.9.0 (unreleased)
 

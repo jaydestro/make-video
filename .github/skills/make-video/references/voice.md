@@ -24,6 +24,8 @@ For local English synthesis, start with the gallery shortlist if installed, lice
 
 Kokoro v1.0 was trained on misaki phoneme tokens, not raw espeak-ng IPA. Plain-text input in kokoro-onnx passes espeak's length marks, two-letter diphthongs and flaps straight to the model, input it never saw in training. Even with correct tokens, some voices misread names and rare words, so the review below still applies. Synthesize English through the bundled helper's phoneme path (`english_phonemes` in `kokoro_assets.py`, used by `kokoro.py`), or an equivalent conversion that phonemizes whole sentences and then maps espeak to misaki before `create(..., is_phonemes=True)`.
 
+Give the helper a connected thought, not a series of caption fragments. `synthesize_english` leaves punctuation timing to the voice instead of padding every comma or full stop, and uses overlapping context windows for passages longer than the model can read in one pass. In the spoken input it removes internal periods from dotted initials such as `U.S.` and preserves sentence endings. Check the actual take at a clause break, inside the name and across a long passage; align captions afterward using their original spelling.
+
 Before the full take, print the phonemes with `kokoro.py --show-phonemes --voice <ID> --text "<sentence>"` for every sentence containing a flagged term, and read them word by word against the intended pronunciation. Phonemize full sentences, not bare words: isolated words can lose endings or change vowels. Watch for:
 
 - abbreviations and numerals read literally (`Bros.` as "brose", `II` as "Roman two", a bare `DC's` without its final sound); add a spoken alias such as "Brothers" or "Two", without punctuation that the narration does not need;
@@ -57,6 +59,8 @@ For **Azure OpenAI speech**, offer `gpt-4o-mini-tts` where the selected account 
 #### Azure Speech: MAI-Voice and Dragon HD
 
 Use the Speech API and its own model/voice catalog, not the OpenAI deployment list or helper. Confirm the exact model version, voice ID/locale and regional support on the intended existing resource and endpoint. Verify the calling Entra identity, appropriate Speech inference RBAC, and a compatible installed SDK or documented host connector. Follow [Speech SDK Entra authentication](https://learn.microsoft.com/azure/ai-services/speech-service/how-to-configure-azure-ad-auth?pivots=programming-language-python) for that path. If no bundled helper matches, generate a small, private helper on demand using the verified SDK and credential chain. Never print or store credentials in the helper or its output.
+
+Preflight the same credential the exporter will use against the Speech audience **before** recording or sending the billable attempt. For a Python exporter backed by Azure CLI, verify the caller and tenant against the confirmed subscription, then use `AzureCliCredential(subscription=...)`. Do not also pass `tenant_id` to this credential: Azure CLI rejects a token request containing both selectors. A successful management-plane check or voice listing does not test the exporter's credential configuration.
 
 Offer the supported model/voice pairs for this user's verified resource and locale as selectable choices when the host supports it. Use read-only service metadata and version-matched documentation, not a saved list from another user or an inference call to discover choices. A supported catalog entry remains unproven until the exact voice exports a valid authorized sample.
 

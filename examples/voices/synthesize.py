@@ -19,9 +19,7 @@ GALLERY = ("af_heart", "af_bella", "af_nicole", "am_michael", "am_fenrir", "bm_g
 
 
 def render(engine, voice, text, path):
-    british = voice.startswith("b")
-    audio, rate = engine.create(assets.english_phonemes(text, british), voice=voice,
-                                lang="en-gb" if british else "en-us", speed=1.0, is_phonemes=True)
+    audio, rate = assets.synthesize_english(engine, text, voice)
     if not audio.size or not np.isfinite(audio).all() or not np.any(audio):
         raise ValueError(f"No usable speech for {voice}")
     gain = min(10 ** (-21 / 20) / np.sqrt(np.mean(audio**2)), 0.95 / np.max(np.abs(audio)))
