@@ -81,3 +81,14 @@ The bundled `scripts/foundry.py` inside the installed skill provides `doctor` (t
 ## Reuse choices
 
 Use `/make-video onboarding save defaults: Foundry narration, choose the voice per article` to save a preference. `onboarding show defaults` displays preferences; `onboarding clear defaults` removes them without changing delivered videos. Explicit directions for a video override defaults without rewriting them. On a Copilot cloud worker, new videos use saved speech settings only for an onboarded Entra route with a verified Azure login; otherwise they narrate locally. A provider preference isn't permission to send a script or incur charges. Without private persistent storage, preferences apply only to the current chat.
+
+## Optional design skills
+
+Onboarding can recommend a design skill to add art direction and critique to your videos. These are separate projects with their own licenses: they guide hierarchy, typography, color and layout, but they don't render, narrate or encode, and a design verdict never replaces reviewing the finished cut. Install one alongside `make-video`, then reload skills or start a new chat.
+
+| Skill | Use it for | Install |
+| --- | --- | --- |
+| [Impeccable](https://github.com/pbakaus/impeccable) | Critiquing and polishing frames: hierarchy, readability, contrast, and generic or cluttered layouts | `npx impeccable install` detects your agents and asks for project or global scope. In Claude Code, use `/plugin marketplace add pbakaus/impeccable`, then install it from `/plugin`. |
+| [Frontend Design](https://github.com/anthropics/skills/tree/main/skills/frontend-design) | Distinctive, intentional direction for new HTML-based scenes and type | `npx skills add anthropics/skills --skill frontend-design`. In Claude Code, use `/plugin marketplace add anthropics/skills`, then install `example-skills`. |
+
+Review third-party skills before installing them, and use one manager per copy. For a Copilot cloud worker, agree on the design skill during onboarding and have the repository operator stage a reviewed, revision-pinned copy in the task repository before the worker starts; a link in the brief doesn't install it. See [design help during onboarding](../.github/skills/make-video/references/readiness.md).

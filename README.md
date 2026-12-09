@@ -89,7 +89,7 @@ Edit **Changes for the next cut** in the delivered `HANDOFF.md`, then use `updat
 
 ## Documentation contents
 
-- [Manual setup, voices, and workspace preferences](docs/setup.md) · [Local Kokoro setup](examples/voices/README.md) · [Microsoft Foundry setup](providers/foundry.md)
+- [Manual setup, voices, and workspace preferences](docs/setup.md) · [Optional design skills](docs/setup.md#optional-design-skills) · [Local Kokoro setup](examples/voices/README.md) · [Microsoft Foundry setup](providers/foundry.md)
 - [Interview and URL-mode options](.github/skills/make-video/references/intake.md) · [Script and storyboard template](.github/skills/make-video/references/script-storyboard-template.md) · [Rendering, QA, and handoffs](.github/skills/make-video/references/delivery.md)
 - [Contributing and CI](CONTRIBUTING.md) · [Plugin packaging and releases](docs/releases.md) · [Changelog](CHANGELOG.md)
 
