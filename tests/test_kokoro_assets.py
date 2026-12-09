@@ -471,5 +471,30 @@ class KokoroIntegrity(unittest.TestCase):
         self.assertIn('"kokoro_assets.py"', (ROOT / "scripts" / "prereqs.py").read_text())
 
 
+class KokoroPronunciation(unittest.TestCase):
+    def test_espeak_ipa_maps_to_misaki_tokens(self):
+        self.assertEqual(assets.misaki_from_espeak("bˈa^ɪ wˈɔːtɚ ɡˈo^ʊ d^ʒˈʌst"), "bˈI wˈɔtəɹ ɡˈO ʤˈʌst")
+        self.assertEqual(assets.misaki_from_espeak("bˈɛɾɚ ʔˈe^ɪ t^ʃˈɔ^ɪs"), "bˈɛTəɹ tˈA ʧˈYs")
+        self.assertEqual(assets.misaki_from_espeak("həlˈə^ʊ wˈɜːld", british=True), "həlˈQ wˈɜːld")
+
+    def test_lexicon_overrides_words_and_keeps_sentence_context(self):
+        calls = []
+
+        def espeak(text, british):
+            calls.append(text)
+            return " ".join("tˈe^ɪ" for _ in text.split())
+
+        result = assets.english_phonemes('Jeremy Latcham, runs "DC" now.', lexicon={"latcham": "lˈæʧəm"},
+                                         espeak=espeak)
+        self.assertEqual(calls, ["Jeremy", 'runs "DC" now.'])
+        self.assertEqual(result, "tˈA lˈæʧəm, tˈA tˈA tˈA")
+        self.assertEqual(len(result.split()), 5)
+
+    def test_lexicon_rejects_unsupported_or_multiword_entries(self):
+        for spoken in ("lˈæt^ʃəm", "lˈæ ʧəm", "", "wˈɔːtɚ"):
+            with self.assertRaises(ValueError):
+                assets.english_phonemes("Latcham", lexicon={"Latcham": spoken}, espeak=lambda *_: "")
+
+
 if __name__ == "__main__":
     unittest.main()

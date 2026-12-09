@@ -2,6 +2,12 @@
 
 Version numbers below refer to published Claude Code plugin releases unless marked unreleased. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
+## 1.9.0 (unreleased)
+
+- Fix local Kokoro mispronunciations. The bundled helper now converts English to the misaki phoneme tokens Kokoro v1.0 was trained on, instead of passing raw espeak-ng IPA that garbled diphthongs, long vowels and names. The voice gallery samples were regenerated with the corrected path.
+- `scripts/kokoro.py` adds `--show-phonemes` to review the conversion without synthesis, `--lexicon` for per-word phoneme overrides, and `--speed`.
+- Add local Kokoro pronunciation guidance: review sentence-level phonemes for every flagged term, alias abbreviations and numerals, prefer one-word phoneme overrides to respellings, and audition shortlisted voices on the hardest passage at the intended speed.
+
 ## 1.8.0 (unreleased)
 
 - Read the article or script to identify its primary product and automatically apply the matching shipped theme before workspace branding or article-led styling. Azure Cosmos DB videos use its theme without an extra choice; explicit per-video themes still win and revisions keep their original look.

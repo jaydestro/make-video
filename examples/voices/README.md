@@ -4,14 +4,14 @@ Each WAV says **“Hi, thanks for using the make-video skill.”** Open the link
 
 | Voice | Sample (from repository root) | Duration | Longest interior quiet interval | Loudness |
 |---|---|---:|---:|---:|
-| Heart · US female | [af_heart.wav](af_heart.wav) | 2.56 s | 190 ms | −21.7 LUFS |
-| Bella · US female | [af_bella.wav](af_bella.wav) | 2.68 s | 310 ms | −22.0 LUFS |
-| Nicole · US female | [af_nicole.wav](af_nicole.wav) | 3.31 s | 500 ms | −21.9 LUFS |
-| Michael · US male | [am_michael.wav](am_michael.wav) | 2.85 s | 140 ms | −22.3 LUFS |
-| Fenrir · US male | [am_fenrir.wav](am_fenrir.wav) | 2.42 s | 140 ms | −21.9 LUFS |
-| George · British male | [bm_george.wav](bm_george.wav) | 3.05 s | 170 ms | −22.5 LUFS |
+| Heart · US female | [af_heart.wav](af_heart.wav) | 2.45 s | 170 ms | −21.8 LUFS |
+| Bella · US female | [af_bella.wav](af_bella.wav) | 2.45 s | 260 ms | −22.0 LUFS |
+| Nicole · US female | [af_nicole.wav](af_nicole.wav) | 3.04 s | 430 ms | −22.1 LUFS |
+| Michael · US male | [am_michael.wav](am_michael.wav) | 2.68 s | 150 ms | −22.4 LUFS |
+| Fenrir · US male | [am_fenrir.wav](am_fenrir.wav) | 2.15 s | 70 ms | −21.8 LUFS |
+| George · British male | [bm_george.wav](bm_george.wav) | 2.79 s | 150 ms | −22.5 LUFS |
 
-All six are 24 kHz mono, signed 16-bit PCM, at the model's normal speed. The helper applies one gain per clip (−21 dBFS RMS target, 95% peak ceiling), without compression or removing internal pauses. Loudness above is measured using FFmpeg's `ebur128` filter. Quiet intervals are consecutive 10 ms frames below −40 dBFS RMS, not word boundaries. Leading quiet was 50–120 ms and trailing quiet 260–360 ms.
+All six are 24 kHz mono, signed 16-bit PCM, at the model's normal speed. The helper applies one gain per clip (−21 dBFS RMS target, 95% peak ceiling), without compression or removing internal pauses. Loudness above is measured using FFmpeg's `ebur128` filter. Quiet intervals are consecutive 10 ms frames below −40 dBFS RMS, not word boundaries. Leading quiet was 40–100 ms and trailing quiet 270–350 ms. The helper converts the text to the misaki phoneme tokens Kokoro v1.0 was trained on before synthesis; see [voice](../../.github/skills/make-video/references/voice.md#local-kokoro-pronunciation).
 
 ## Install once
 

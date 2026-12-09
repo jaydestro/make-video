@@ -20,6 +20,18 @@ Check capabilities offline first. Respect the requested language/accent, privacy
 
 For local English synthesis, start with the gallery shortlist if installed, licensed and suitable. Flag proper names, acronyms, numbers and technical terms in the actual script; check authoritative pronunciations or audition in context, record unresolved terms and any spoken overrides separately from the canonical script and caption spelling. Prefer another supported language/voice over forcing English phonetics onto unrelated languages.
 
+### Local Kokoro pronunciation
+
+Kokoro v1.0 was trained on misaki phoneme tokens, not raw espeak-ng IPA. Plain-text input in kokoro-onnx passes espeak's length marks, two-letter diphthongs and flaps straight to the model, which audibly garbles vowels and names. Synthesize English through the bundled helper's phoneme path (`english_phonemes` in `kokoro_assets.py`, used by `kokoro.py`), or an equivalent conversion that phonemizes whole sentences and then maps espeak to misaki before `create(..., is_phonemes=True)`.
+
+Before the full take, print the phonemes with `kokoro.py --show-phonemes --voice <ID> --text "<sentence>"` for every sentence containing a flagged term, and read them word by word against the intended pronunciation. Phonemize full sentences, not bare words: isolated words can lose endings or change vowels. Watch for:
+
+- abbreviations and numerals read literally (`Bros.` as "brose", `II` as "Roman two", a bare `DC's` without its final sound); add a spoken alias such as "Brothers" or "Two", without punctuation that the narration does not need;
+- unfamiliar surnames and rare words given a wrong vowel or stress;
+- homographs and past tenses read with the wrong vowel.
+
+Fix a wrong word with a per-word phoneme override (`--lexicon` JSON mapping the word to one misaki token, for example `{"Latcham": "lˈæʧəm"}`), rather than a respelling that can shift a neighbor's stress. Keep each override to a single space-free token so word timings still line up with captions. Re-audition a sentence after each override; do not adopt a respelling or override that sounds worse than the default. For casting, audition at least two shortlisted voices on the same hardest passage at the intended speed; above about 1.1× speed, vowels and joins start to blur. Recognizer transcripts or phone-level scores you already have can point to a misread word, but they are evidence for review, not proof of pronunciation.
+
 Before any new provider call, install, model download or authentication, verify the necessary consent. On a confirmed Copilot cloud worker's local route, the video request is that consent for the reviewed Kokoro setup on that worker only. Explain service, data, credentials and costs when requesting it in guided mode. An audition-only authorization does not cover the full take. For hosted narration outside a Copilot cloud worker, offer **Microsoft Foundry by default**; this is a recommendation, not permission to send text or spend. For another provider, request **local provider documentation** covering setup, endpoints/authentication, supported model/voice IDs and languages, pricing and data handling, request limits, audio output and timing support. Use that documentation and explicit authorization; do not guess an API or silently fall back.
 
 ### Unattended YOLO narration
