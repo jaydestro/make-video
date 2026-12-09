@@ -1,6 +1,6 @@
 # Contributing
 
-Keep the installed skill self-contained in `.github/skills/make-video/`. Ship `SKILL.md` and its required `references/` directory together.
+Keep the installed skill self-contained in `.github/skills/make-video/`. Ship `SKILL.md` and its required `references/`, `scripts/` and `renderer/` directories together.
 Examples and release checks may use optional tools but must not become production
 dependencies. Keep generic examples independent of any cloud provider or account.
 Document the source and redistribution rights of all new fixtures.
@@ -9,8 +9,10 @@ Document the source and redistribution rights of all new fixtures.
 
 For project documentation alone, skip the render matrix, version bump, and changelog entry. For README and `docs/` edits, run `python -m unittest test_documentation.ShippedDocumentation.test_getting_started_links` from `tests/`. The installed skill and its references are shipped behavior, not project documentation.
 
-From the repository root, with Node 22+, FFmpeg with libass, ffprobe and a font
-supporting Arabic, run the following for changes that affect video production:
+These existing contributor tests run natively on the test host; their dependencies
+are not video-job prerequisites or a production renderer fallback. From the
+repository root, with Node 22+, FFmpeg with libass, ffprobe and a font supporting
+Arabic, run the following for changes that affect video production:
 
 ```text
 node tests/fixtures/printing/render.mjs en
@@ -53,7 +55,8 @@ gh api -X POST repos/OWNER/REPO/actions/policies --input - <<'JSON'
 JSON
 ```
 
-Runner provisioning needs network access; the render itself does not. A manual
+These contributor CI jobs provision test runners independently of video jobs.
+Runner provisioning needs network access; the fixture render itself does not. A manual
 workflow dispatch can explicitly enable the **real Piper synthesis** check,
 which downloads packages and the pinned model to the CI runner, and/or the
 **real Kokoro synthesis** check on Linux and Intel macOS, which installs the
@@ -70,7 +73,7 @@ Run the deterministic policy contract without network, package, service, credent
 python .github/skills/make-video/scripts/onboarding_policy.py --check
 ```
 
-It checks first-use and returning-user paths, Copilot cloud-worker routing and local setup for direct tasks and assigned issues, declined setup, defaults, explicit per-video precedence, selected route retention, and separate per-project consent. The checker rejects unauthorized protected actions. It is a local policy smoke test, not a host UI proof, live provider check or substitute for operator setup.
+It checks first-use and returning-user paths, Copilot cloud-worker routing without task-time provisioning for direct tasks and assigned issues, declined setup, defaults, explicit per-video precedence, selected route retention, and separate per-project consent. The checker rejects unauthorized protected actions. It is a local policy smoke test, not a host UI proof, live provider check or substitute for operator setup.
 
 Use a fresh private workspace containing the skill, not your personal defaults. Run each returning-user prompt in a new session in that same workspace.
 

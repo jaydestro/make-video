@@ -1,0 +1,28 @@
+services:
+  encode: &renderer
+    image: make-video-encode:local
+    pull_policy: never
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /work:mode=1777,exec
+      - /tmp:mode=1777
+    volumes:
+      - type: bind
+        source: ${MAKE_VIDEO_INPUT:?Set MAKE_VIDEO_INPUT to an existing input directory}
+        target: /input
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${MAKE_VIDEO_OUTPUT:?Set MAKE_VIDEO_OUTPUT to an existing writable output directory}
+        target: /output
+        bind:
+          create_host_path: false
+  kokoro:
+    <<: *renderer
+    image: make-video-kokoro:local

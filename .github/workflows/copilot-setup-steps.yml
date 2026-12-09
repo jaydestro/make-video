@@ -14,41 +14,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.13'
-          cache: pip
-          cache-dependency-path: .github/skills/make-video/scripts/requirements.txt
-      - name: Prepare and verify the video encoder
+      - name: Build and verify the prepared renderers
+        shell: bash
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core
-          command -v ffmpeg
-          command -v ffprobe
-          ffmpeg -hide_banner -h filter=ass >/dev/null
-          ffmpeg -hide_banner -encoders | grep -q libx264
-          ffmpeg -hide_banner -encoders | grep -q ' aac '
-      - name: Restore pinned Kokoro assets
-        id: kokoro-assets
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .local/kokoro/model-files-v1.1
-          key: kokoro-models-${{ runner.os }}-${{ hashFiles('.github/skills/make-video/scripts/kokoro_assets.py') }}
-      - name: Prepare and verify local narration
-        env:
-          KOKORO_CACHE_HIT: ${{ steps.kokoro-assets.outputs.cache-hit }}
-        run: |
-          if [[ "$KOKORO_CACHE_HIT" == 'true' ]]; then
-            bash .github/scripts/setup-kokoro.sh --use-restored-models
-          else
-            bash .github/scripts/setup-kokoro.sh
-          fi
-      - name: Cache verified Kokoro assets
-        if: steps.kokoro-assets.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .local/kokoro/model-files-v1.1
-          key: ${{ steps.kokoro-assets.outputs.cache-primary-key }}
+          set -euo pipefail
+          docker version
+          docker compose version
+          export MAKE_VIDEO_INPUT="$PWD" MAKE_VIDEO_OUTPUT="$PWD"
+          docker compose -f .github/skills/make-video/renderer/compose.yaml \
+            -f .github/skills/make-video/renderer/build.yaml build encode kokoro
+          bash .github/skills/make-video/renderer/smoke.sh
+          bash .github/skills/make-video/renderer/receipt.sh record
 
       - name: Check the Azure identity configuration
         id: azure-config

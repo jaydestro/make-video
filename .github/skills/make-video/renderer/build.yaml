@@ -1,0 +1,11 @@
+services:
+  encode:
+    build:
+      context: ..
+      dockerfile: renderer/Dockerfile
+      target: encode
+  kokoro:
+    build:
+      context: ..
+      dockerfile: renderer/Dockerfile
+      target: kokoro

@@ -18,7 +18,7 @@ Record the approved audio mode in the plan, QA report and handoff: `narrated` (d
 
 ### Standalone render path
 
-Probe what is installed before choosing a backend. A minimal path uses **FFmpeg and ffprobe** with H.264, AAC and the `ass` filter. Check the actual filter and encoder lists; executable presence alone is insufficient. If those capabilities are missing, use a capable available local alternative. If none exists, follow the current mode's missing-prerequisite rule. Do not require the user to write or ship tooling.
+Use the prepared Compose renderer described in [readiness](readiness.md#operator-only-setup-handoff), on local and cloud hosts. Run FFmpeg and ffprobe inside the selected service; check H.264, AAC and the `ass` filter before rendering. If unavailable, report the failed prerequisite and retain the checkpoint; do not use a host encoder, build, pull or install as a fallback. Commands below illustrate media arguments and must run inside the service, with input and output paths translated to the mounts.
 
 For the FFmpeg path, generate a UTF-8 `scenes.ass` with `[Script Info]` (`ScriptType`, `PlayResX`, `PlayResY`), `[V4+ Styles]`, and `[Events]`. Give each scene a timed `Dialogue` event on its own layer. Use positioned text, vector shapes and cue-driven reveals for diagrams, with captions on a higher layer only when requested. Escape literal markup and line breaks. Use measured timing for karaoke highlights. Use a generated filter graph or local frame sequence instead when footage or a more complex storyboard needs it.
 

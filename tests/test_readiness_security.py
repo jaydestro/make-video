@@ -819,6 +819,7 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
                 plan = onboarding_policy.plan_video(
                     "yolo", "https://example.com/article", profile,
                     copilot_issue_assignment=True, onboarding_marker=self.MARKER,
+                    yolo_speech_ready=True,
                     per_project_consent={"synthesize", "sendText"},
                     requested_actions={"synthesize", "sendText"})
                 self.assertEqual(plan["speechRoute"], "local")
@@ -831,7 +832,7 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
                 self.assertEqual(profile["speechRoute"], route)
                 self.assertEqual(profile["voice"], "previous-voice")
 
-    def test_copilot_issue_yolo_is_headless_and_authorizes_only_local_setup_and_synthesis(self):
+    def test_copilot_issue_yolo_is_headless_and_authorizes_local_synthesis_only(self):
         for setup_complete, consent in ((False, {"synthesize"}), (True, set()),
                                         (True, {"synthesize"})):
             with self.subTest(setup_complete=setup_complete, consent=consent):
@@ -840,20 +841,21 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
                     "yolo", "https://example.com/article", profile,
                     overrides={"voice": "af_bella"},
                     copilot_issue_assignment=True, session_setup_complete=setup_complete,
+                    yolo_speech_ready=True,
                     per_project_consent=consent,
                     requested_actions={"synthesize", "install-package", "download-model"})
                 self.assertEqual(plan["speechRoute"], "local")
                 self.assertEqual(plan["resolvedPreferences"]["voice"], "af_bella")
                 self.assertEqual(plan["preferenceSources"]["voice"], "per-video")
                 self.assertFalse(plan["onboardingRequired"])
-                self.assertEqual(plan["automaticAuthorizations"],
-                                 ["download-model", "install-package", "synthesize"])
-                self.assertEqual(plan["protectedActions"],
-                                 ["download-model", "install-package", "synthesize"])
+                self.assertEqual(plan["automaticAuthorizations"], ["synthesize"])
+                self.assertEqual(plan["protectedActions"], ["synthesize"])
+                self.assertEqual(
+                    plan["blockedActions"], ["download-model", "install-package"])
                 self.assertEqual(plan["permissionsRequired"], [])
                 self.assertEqual(profile, {})
 
-    def test_cloud_worker_interview_skips_route_onboarding_and_keeps_synthesis_consent(self):
+    def test_cloud_worker_interview_blocks_provisioning_and_synthesis_unless_consented(self):
         profile = {"speechRoute": "foundry", "voice": "alloy"}
         requested = {"install-package", "download-model", "synthesize", "resume-video"}
         for consent in (set(), {"synthesize"}):
@@ -864,10 +866,15 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
                 self.assertFalse(plan["onboardingRequired"])
                 self.assertEqual(plan["speechRoute"], "local")
                 self.assertEqual(plan["resolvedPreferences"]["voice"], "auto")
-                self.assertEqual(plan["automaticAuthorizations"],
-                                 ["download-model", "install-package"])
+                self.assertEqual(plan["automaticAuthorizations"], [])
                 self.assertIn("resume-video", plan["actions"])
-                self.assertEqual("synthesize" in plan["protectedActions"], bool(consent))
+                self.assertEqual(plan["protectedActions"],
+                                 ["synthesize"] if consent else [])
+                self.assertEqual(
+                    set(plan["blockedActions"]),
+                    {"download-model", "install-package"}
+                    | (set() if consent else {"synthesize"}))
+                self.assertEqual("synthesize" in plan["blockedActions"], not bool(consent))
         recording = onboarding_policy.plan_video(
             "interview", None, profile, overrides={"speechRoute": "recording"},
             copilot_cloud_worker=True, requested_actions={"install-package"})
@@ -904,6 +911,7 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
                 plan = onboarding_policy.plan_video(
                     "yolo", url, entra, onboarding_marker=self.MARKER,
                     copilot_cloud_worker=True, azure_login_verified=True,
+                    yolo_speech_ready=True,
                     per_project_consent=consent, requested_actions=requested)
                 self.assertFalse(plan["onboardingRequired"])
                 self.assertEqual(plan["speechRoute"], "foundry")
@@ -925,13 +933,14 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
                 plan = onboarding_policy.plan_video(
                     "yolo", url, profile, onboarding_marker=marker,
                     copilot_cloud_worker=True, azure_login_verified=verified,
+                    yolo_speech_ready=True,
                     per_project_consent=onboarding_policy.FOUNDRY_SYNTHESIS_CONSENTS,
                     requested_actions={"install-package", "synthesize", "sendText"})
                 self.assertEqual(plan["speechRoute"], "local")
                 self.assertEqual(plan["resolvedPreferences"]["voice"], "auto")
                 self.assertNotIn("speechAuth", plan["resolvedPreferences"])
-                self.assertEqual(plan["protectedActions"], ["install-package", "synthesize"])
-                self.assertEqual(plan["blockedActions"], ["sendText"])
+                self.assertEqual(plan["protectedActions"], ["synthesize"])
+                self.assertEqual(plan["blockedActions"], ["install-package", "sendText"])
         with self.assertRaisesRegex(ValueError, "requires Entra ID"):
             onboarding_policy.plan_video(
                 "yolo", url, entra, overrides={"speechAuth": "key"},
@@ -1042,6 +1051,35 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         failures = onboarding_policy.check_contract(report)
         self.assertIn("Copilot issue YOLO is headless: invalid automatic cloud authorization",
                       failures)
+
+    def test_cloud_yolo_keeps_local_synthesis_without_provisioning_grants(self):
+        report = onboarding_policy.smoke_contract()
+        names = (
+            "Direct Copilot cloud YOLO is headless",
+            "Copilot cloud YOLO on an unprepared worker",
+        )
+        for name in names:
+            with self.subTest(worker=name):
+                fixture = next(item for item in report["fixtures"]
+                               if item["name"] == name)
+                expected_authorizations = (
+                    [] if name == "Copilot cloud YOLO on an unprepared worker"
+                    else ["synthesize"]
+                )
+                self.assertEqual(
+                    fixture["automaticAuthorizations"], expected_authorizations)
+                self.assertEqual(
+                    "synthesize" in fixture["protectedActions"],
+                    name != "Copilot cloud YOLO on an unprepared worker")
+                self.assertTrue(
+                    onboarding_policy.CLOUD_LOCAL_SETUP_ACTIONS
+                    <= set(fixture["blockedActions"])
+                )
+                if name == "Copilot cloud YOLO on an unprepared worker":
+                    self.assertIn("synthesize", fixture["blockedActions"])
+                    self.assertIn("resume-video", fixture["blockedActions"])
+                    self.assertIn("report-blocker", fixture["actions"])
+                    self.assertIn("synthesize", fixture["perProjectConsent"])
 
     def test_checker_rejects_automatic_synthesis_without_confirmed_cloud_worker(self):
         report = onboarding_policy.smoke_contract()

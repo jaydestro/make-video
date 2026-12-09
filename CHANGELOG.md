@@ -2,6 +2,11 @@
 
 Version numbers below refer to published Claude Code plugin releases unless marked unreleased. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
+## 2.0.0 (unreleased)
+
+- Render on both local and Copilot cloud workers using operator-prepared Docker Compose images. Kokoro runs in the renderer; Foundry remains outside it and supplies only the authorized audio.
+- A video request no longer authorizes installing packages, downloading models, building images, or pulling images. Missing renderer prerequisites block the job and preserve its checkpoint for retry on a prepared worker.
+
 ## 1.8.0 (unreleased)
 
 - Read the article or script to identify its primary product and automatically apply the matching shipped theme before workspace branding or article-led styling. Azure Cosmos DB videos use its theme without an extra choice; explicit per-video themes still win and revisions keep their original look.
