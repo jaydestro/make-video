@@ -8,7 +8,7 @@ Use when the viewer's primary task is in Microsoft Fabric, not merely when anoth
 
 - Canvas `#071D20`, surfaces `#103136`, primary text `#F2FAF8`, secondary text `#B9D7D1`, active path `#53D6AB`. These are editorial colors, not official logo colors.
 - Use Segoe UI Semibold for titles and labels, Regular for captions, and a true monospace face for queries. If unavailable or not permitted, use a permitted system sans serif and record the actual fonts.
-- Reserve yellow and an underline for the spoken word. Verify 4.5:1 text contrast and 3:1 meaningful-graphic contrast in actual frames; pair active colors with a label or line-style change.
+- Reserve yellow, without underlining, for the spoken word. Verify 4.5:1 text contrast and 3:1 meaningful-graphic contrast in actual frames; pair diagram-state colors with a label or line-style change.
 
 ## Show the data changing
 

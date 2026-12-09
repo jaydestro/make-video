@@ -8,7 +8,7 @@ Use when deploying, configuring, or operating an application in Azure App Servic
 
 - Canvas `#0A192C`, surfaces `#142D49`, primary text `#F3F8FF`, secondary text `#B8CCE0`, active path `#77C7FF`. These are editorial colors, not official mark specifications.
 - Use Segoe UI Semibold for titles and app labels, Regular for captions, and a true monospace face for source files, commands, and logs. Document any permitted system-font fallback.
-- Reserve yellow and underline for the active spoken word. Verify actual-frame contrast of 4.5:1 for ordinary text and 3:1 for meaningful graphics; use a label or outline along with color.
+- Reserve yellow, without underlining, for the active spoken word. Verify actual-frame contrast of 4.5:1 for ordinary text and 3:1 for meaningful graphics; use a label or outline along with color for graphics.
 
 ## Follow the application to a result
 

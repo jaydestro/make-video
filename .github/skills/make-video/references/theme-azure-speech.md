@@ -8,7 +8,7 @@ Use when the viewer is learning Azure Speech recognition, synthesis, or another 
 
 - Canvas `#0A1D2D`, surfaces `#153348`, primary text `#F2F9FF`, secondary text `#BDD1DF`, active path `#6DDAE5`. These colors are editorial, not specifications for official marks.
 - Use Segoe UI Semibold for titles and voice labels, Regular for captions, and a true monospace face for IDs, locales, and code. Use a permitted system sans serif if needed and record it.
-- Reserve yellow and underline for the spoken word. Verify 4.5:1 text contrast and 3:1 meaningful-graphic contrast against encoded frames. Pair state colors with labels or shapes.
+- Reserve yellow, without underlining, for the spoken word. Verify 4.5:1 text contrast and 3:1 meaningful-graphic contrast against encoded frames. Pair state colors with labels or shapes.
 
 ## Show what becomes speech or text
 

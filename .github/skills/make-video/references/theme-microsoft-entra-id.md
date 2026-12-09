@@ -8,7 +8,7 @@ Use when identity, sign-in, or access through Microsoft Entra ID is the primary 
 
 - Canvas `#0B1730`, surfaces `#162B49`, primary text `#F3F8FF`, secondary text `#B8CBE0`, active path `#7CCBFF`. Colors are editorial choices, not official artwork specifications.
 - Use Segoe UI Semibold for titles and labels, Regular for captions, and a true monospace face for configuration. Use a permitted system sans serif if needed and document the fallback.
-- Reserve yellow and underline for the spoken word. Check actual-frame text contrast of 4.5:1 and meaningful graphics of 3:1; distinguish decisions with labels and shapes as well as color.
+- Reserve yellow, without underlining, for the spoken word. Check actual-frame text contrast of 4.5:1 and meaningful graphics of 3:1; distinguish decisions with labels and shapes as well as color.
 
 ## Follow an access decision
 
