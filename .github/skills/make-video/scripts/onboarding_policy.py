@@ -12,6 +12,16 @@ SKILL_DEFAULTS = {
     "themePack": "neutral",
     "yoloThemeSource": "workspace",
 }
+SUBJECT_THEME_PACKS = {
+    "Azure Cosmos DB": "azure-cosmos-db",
+    "Microsoft Fabric": "microsoft-fabric",
+    "Microsoft Entra ID": "microsoft-entra-id",
+    "Microsoft Foundry": "microsoft-foundry",
+    "Azure OpenAI": "azure-openai",
+    "Azure Speech": "azure-speech",
+    "Azure App Service": "azure-app-service",
+    "Azure Kubernetes Service": "azure-kubernetes-service",
+}
 PREFERENCE_FIELDS = frozenset({
     "authoringModel",
     "speechRoute",
@@ -329,10 +339,10 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
         automatic |= _yolo_remote_consent(
             profile, values, yolo_narration, yolo_narration_approval)
     authorized_permissions = consent | automatic
-    if (not onboarding_required and mode != "revision"
-            and verified_primary_subject == "Azure Cosmos DB"
-            and sources.get("themePack") == "skill-default"):
-        values["themePack"] = "azure-cosmos-db"
+    subject_theme = SUBJECT_THEME_PACKS.get(verified_primary_subject)
+    if (not onboarding_required and mode != "revision" and subject_theme
+            and sources.get("themePack") != "per-video"):
+        values["themePack"] = subject_theme
         sources["themePack"] = "subject-default"
     ask_cosmos_appearance = False
     if values.get("themePack") != "azure-cosmos-db":

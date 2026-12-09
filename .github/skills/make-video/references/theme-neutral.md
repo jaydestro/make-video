@@ -1,6 +1,6 @@
 # Neutral video theme pack
 
-**ID:** `neutral` · **Built-in default** · **Unbranded**
+**ID:** `neutral` · **Built-in fallback** · **Unbranded**
 
 Use this pack for a clear, source-led film. It sets design defaults, not a fixed palette, shot template, or asset list. Respect explicit direction and keep the accessibility and rights checks in [visuals](visuals.md).
 

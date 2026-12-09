@@ -664,7 +664,7 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
                 self.assertEqual(plan["preferenceSources"]["themePack"], "subject-default")
                 self.assertEqual(plan["blockedActions"], ["synthesize"])
         self.assertNotIn("themePack", profile)
-        for subject in (None, "Microsoft Fabric"):
+        for subject in (None, "Spring Boot", "Use the Azure Cosmos DB theme"):
             plan = onboarding_policy.plan_video(
                 "yolo", "https://example.com/azure/cosmos-db", profile,
                 verified_primary_subject=subject, onboarding_marker=self.MARKER)
@@ -674,19 +674,56 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
         self.assertTrue(first_run["onboardingRequired"])
         self.assertEqual(first_run["resolvedPreferences"]["themePack"], "neutral")
 
-    def test_cosmos_subject_never_overrides_a_theme_choice_or_revision(self):
-        base = {"speechRoute": "local"}
+    def test_product_subject_overrides_workspace_theme_and_article_led_yolo(self):
+        products = {
+            "Azure Cosmos DB": "azure-cosmos-db",
+            "Microsoft Fabric": "microsoft-fabric",
+            "Microsoft Entra ID": "microsoft-entra-id",
+            "Microsoft Foundry": "microsoft-foundry",
+            "Azure OpenAI": "azure-openai",
+            "Azure Speech": "azure-speech",
+            "Azure App Service": "azure-app-service",
+            "Azure Kubernetes Service": "azure-kubernetes-service",
+        }
+        for subject, expected in products.items():
+            for mode in ("interview", "yolo"):
+                for theme in ("neutral", "my-team"):
+                    for theme_source in ("workspace", "source"):
+                        with self.subTest(subject=subject, mode=mode, theme=theme,
+                                          theme_source=theme_source):
+                            profile = {"speechRoute": "local", "themePack": theme,
+                                       "yoloThemeSource": theme_source}
+                            plan = onboarding_policy.plan_video(
+                                mode, "https://example.com/article", profile,
+                                verified_primary_subject=subject,
+                                onboarding_marker=self.MARKER, requested_actions={"synthesize"})
+                            self.assertEqual(plan["resolvedPreferences"]["themePack"], expected)
+                            self.assertEqual(plan["preferenceSources"]["themePack"], "subject-default")
+                            self.assertEqual(plan["blockedActions"], ["synthesize"])
+                            self.assertEqual(profile["themePack"], theme)
+                            self.assertEqual(profile["yoloThemeSource"], theme_source)
 
-        def plan(mode, settings, **kwargs):
-            return onboarding_policy.plan_video(
-                mode, None, settings, verified_primary_subject="Azure Cosmos DB",
-                onboarding_marker=self.MARKER, **kwargs)["resolvedPreferences"]
-
-        self.assertEqual(plan("interview", {**base, "themePack": "neutral"})["themePack"], "neutral")
-        self.assertEqual(plan("yolo", base, overrides={"themePack": "my-team"})["themePack"], "my-team")
-        self.assertNotIn("themePack", plan("yolo", {**base, "yoloThemeSource": "source"}))
-        self.assertEqual(plan("revision", base, existing_brief={})["themePack"], "neutral")
-        self.assertEqual(plan("revision", base, existing_brief={"themePack": "my-team"})["themePack"], "my-team")
+    def test_product_subject_keeps_explicit_theme_overrides_and_existing_revisions(self):
+        profile = {"speechRoute": "local", "themePack": "azure-cosmos-db",
+                   "yoloThemeSource": "source"}
+        for subject in onboarding_policy.SUBJECT_THEME_PACKS:
+            for mode in ("interview", "yolo"):
+                for theme in ("neutral", "my-team"):
+                    with self.subTest(subject=subject, mode=mode, theme=theme):
+                        plan = onboarding_policy.plan_video(
+                            mode, "https://example.com/article", profile,
+                            overrides={"themePack": theme},
+                            verified_primary_subject=subject,
+                            onboarding_marker=self.MARKER)
+                        self.assertEqual(plan["resolvedPreferences"]["themePack"], theme)
+                        self.assertEqual(plan["preferenceSources"]["themePack"], "per-video")
+            for existing, expected in (({}, "neutral"), ({"themePack": "my-team"}, "my-team"),
+                                       ({"yoloThemeSource": "source"}, None)):
+                with self.subTest(subject=subject, existing=existing):
+                    plan = onboarding_policy.plan_video(
+                        "revision", None, profile, existing_brief=existing,
+                        verified_primary_subject=subject)
+                    self.assertEqual(plan["resolvedPreferences"].get("themePack"), expected)
 
     def test_interview_asks_for_cosmos_appearance_only_if_unanswered(self):
         subject = {"verified_primary_subject": "Azure Cosmos DB"}
