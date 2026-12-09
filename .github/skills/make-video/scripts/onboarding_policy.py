@@ -69,8 +69,6 @@ BLOCKED_VIDEO_ACTIONS_ALLOWED = frozenset({
 })
 FIRST_RUN_FIXTURE_MODES = {
     "first-run interview": "interview",
-    "first-run YOLO": "yolo",
-    "URL-only YOLO requires onboarding": "yolo",
     "declined first-run video setup": "interview",
     "clear defaults for returning user": "interview",
 }
@@ -89,6 +87,8 @@ REQUIRED_FIXTURES = {
     "missing route synthesis blocked": "video",
     "recording synthesis blocked": "video",
     "unsupported route synthesis blocked": "video",
+    "first-run YOLO": "video",
+    "unverified URL-only YOLO blocks synthesis": "video",
     "returning URL-only YOLO": "video",
     "one-off setup completed": "video",
     "project consent is separate": "video",
@@ -181,9 +181,36 @@ def _has_onboarding_marker(marker):
             and marker["completed"] is True)
 
 
+def _yolo_remote_consent(profile, values, narration, approval):
+    """Check a separate standing grant against this run's exact narration plan."""
+    if not isinstance(narration, dict) or not isinstance(approval, dict):
+        return frozenset()
+    for key in ("speechRoute", "speechModel", "voice"):
+        choice = values.get(key)
+        if not isinstance(choice, str) or not choice.strip() or not (
+            choice == (profile or {}).get(key) == approval.get(key)
+        ):
+            return frozenset()
+    target = narration.get("target")
+    if not isinstance(target, str) or not target.strip() or target != approval.get("target"):
+        return frozenset()
+    if (narration.get("publicSourceOnly") is not True
+            or narration.get("alreadyAttempted") is not False
+            or type(narration.get("requests")) is not int or narration["requests"] != 1):
+        return frozenset()
+    for field, limit, minimum in (("characters", "maxCharacters", 1),
+                                  ("estimatedCostUsdMicros", "maxCostUsdMicros", 0)):
+        amount, maximum = narration.get(field), approval.get(limit)
+        if type(amount) is not int or type(maximum) is not int or not minimum <= amount <= maximum:
+            return frozenset()
+    return FOUNDRY_SYNTHESIS_CONSENTS
+
+
 def plan_video(mode, source_url, profile, overrides=None, per_project_consent=None,
                setup_declined=False, existing_brief=None, requested_actions=None,
-               *, onboarding_marker=None, session_setup_complete=False):
+               *, onboarding_marker=None, session_setup_complete=False,
+               yolo_speech_ready=False, verified_yolo_foundry=None,
+               yolo_narration=None, yolo_narration_approval=None):
     """Plan one project using host-supplied completion, not inferred readiness."""
     if mode not in {"interview", "yolo", "revision"}:
         raise ValueError(f"Unknown video mode: {mode}")
@@ -191,6 +218,16 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
         raise ValueError("Revision requires existingBrief settings")
     values, sources = resolve_preferences(
         profile, overrides, existing_brief if mode == "revision" else None)
+    if mode == "yolo" and "speechRoute" not in values and verified_yolo_foundry is not None:
+        foundry = _preferences(verified_yolo_foundry)
+        if (foundry.keys() - {"speechModel", "voice"}
+                or not all(isinstance(foundry.get(key), str) and foundry[key].strip()
+                           for key in ("speechModel", "voice"))):
+            raise ValueError("Verified YOLO Foundry requires a speech model and voice")
+        chosen = {"speechRoute": "foundry", **foundry}
+        values.update(chosen)
+        sources.update(dict.fromkeys(chosen, "verified-host-default"))
+        yolo_speech_ready = True
     source_led_yolo = (mode == "yolo" and values["yoloThemeSource"] == "source"
                        and sources["themePack"] != "per-video")
     source_led_revision = (
@@ -216,9 +253,20 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
         and (route in GENERATED_SPEECH_ROUTES or route == "recording"
              or (route == "none" and sources.get("speechRoute") == "per-video"))
     )
-    onboarding_required = (mode != "revision"
+    onboarding_required = (mode == "interview"
                            and not workspace_complete
                            and not session_complete)
+    yolo_blocked = mode == "yolo" and (
+        not source_url or not (
+            (route == "none" and sources.get("speechRoute") == "per-video")
+            or (yolo_speech_ready is True and (
+                route in GENERATED_SPEECH_ROUTES or route == "recording"))))
+    automatic = frozenset()
+    if (url_only_yolo and not yolo_blocked and isinstance(route, str)
+            and route in REMOTE_SPEECH_ROUTES):
+        automatic = _yolo_remote_consent(
+            profile, values, yolo_narration, yolo_narration_approval)
+    effective_consent = consent | automatic
     setup_invoked = onboarding_required and not setup_declined
     setup_offer = "workspace-or-this-video" if setup_invoked else None
     if route in REMOTE_SPEECH_ROUTES:
@@ -232,6 +280,8 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
     actions = {"resolve-preferences"}
     if onboarding_required:
         actions.add("invoke-onboarding" if setup_invoked else "report-blocker")
+    elif mode == "yolo" and (yolo_blocked or required_permissions - effective_consent):
+        actions.add("report-blocker")
     blocked_actions = set()
     protected_actions = set()
     for action in requested:
@@ -239,9 +289,12 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
             continue
         if onboarding_required and action not in BLOCKED_VIDEO_ACTIONS_ALLOWED:
             blocked_actions.add(action)
+        elif yolo_blocked and action in {"resume-video", "sendText", "spend",
+                                        "synthesize", "useRecording"}:
+            blocked_actions.add(action)
         elif action in PROTECTED_ACTIONS:
             required_consents = action_consents(action, route)
-            if required_consents and required_consents <= consent:
+            if required_consents and required_consents <= effective_consent:
                 actions.add(action)
                 protected_actions.add(action)
             else:
@@ -261,7 +314,8 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
         "setupOffer": setup_offer,
         "setupInvoked": setup_invoked,
         "perProjectConsent": sorted(consent),
-        "permissionsRequired": sorted(required_permissions - consent),
+        "automaticAuthorizations": sorted(automatic),
+        "permissionsRequired": sorted(required_permissions - effective_consent),
         "actions": sorted(actions),
         "protectedActions": sorted(protected_actions),
         "blockedActions": sorted(blocked_actions),
@@ -346,14 +400,14 @@ def smoke_contract():
              **plan_video("interview", None, {})},
             {"name": "first-run YOLO",
              **plan_video("yolo", None, {}, onboarding_marker={"version": 1})},
-            {"name": "URL-only YOLO requires onboarding",
+            {"name": "unverified URL-only YOLO blocks synthesis",
              **plan_video(
                  "yolo", url, legacy, overrides={"orientation": "landscape"},
                  per_project_consent=PERMISSION_FIELDS,
-                 requested_actions=PROTECTED_ACTIONS | {"resume-video"})},
+                 requested_actions={"resume-video", "sendText", "spend", "synthesize"})},
             {"name": "returning URL-only YOLO",
              **plan_video(
-                 "yolo", url, legacy, onboarding_marker=marker,
+                 "yolo", url, legacy, onboarding_marker=marker, yolo_speech_ready=True,
                  per_project_consent=FOUNDRY_SYNTHESIS_CONSENTS,
                  requested_actions={"synthesize"})},
             {"name": "one-off setup completed",
@@ -490,7 +544,7 @@ def check_contract(report):
             "unsupported route synthesis blocked"):
         if "synthesize" not in by_name[name]["blockedActions"]:
             failures.append(f"{name}: synthesis was not blocked")
-    first_url = by_name["URL-only YOLO requires onboarding"]
+    first_url = by_name["unverified URL-only YOLO blocks synthesis"]
     returning_url = by_name["returning URL-only YOLO"]
     for fixture in (first_url, returning_url):
         if fixture.get("mode") != "yolo" or fixture.get("urlOnlyYolo") is not True:
@@ -498,9 +552,10 @@ def check_contract(report):
         if (fixture.get("speechRoute") != "foundry"
                 or fixture.get("resolvedPreferences", {}).get("speechModel") != "gpt-4o-mini-tts"):
             failures.append(f"{fixture['name']}: selected route or model was replaced")
-    if (set(first_url.get("blockedActions", ())) != PROTECTED_ACTIONS | {"resume-video"}
-            or set(first_url.get("perProjectConsent", ())) != PERMISSION_FIELDS):
-        failures.append("first-run URL-only YOLO did not block all protected work despite consent")
+    if (set(first_url.get("blockedActions", ())) != {"resume-video", "sendText", "spend", "synthesize"}
+            or set(first_url.get("perProjectConsent", ())) != PERMISSION_FIELDS
+            or first_url.get("protectedActions")):
+        failures.append("unverified URL-only YOLO did not block speech work despite consent")
     if (first_url.get("resolvedPreferences", {}).get("orientation") != "landscape"
             or first_url.get("preferenceSources", {}).get("orientation") != "per-video"):
         failures.append("first-run URL-only YOLO lost an explicit video override")

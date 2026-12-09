@@ -349,6 +349,109 @@ class FoundryHelper(unittest.TestCase):
         self.assertEqual(self.run.call_count, 2)
         self.build_opener.assert_not_called()
 
+    def test_keyless_yolo_skips_onboarding_and_runs_with_standing_authorization(self):
+        policy_spec = importlib.util.spec_from_file_location(
+            "onboarding_policy", HELPER.with_name("onboarding_policy.py"))
+        policy = importlib.util.module_from_spec(policy_spec)
+        policy_spec.loader.exec_module(policy)
+        selected = {"speechRoute": "foundry", "speechModel": "gpt-4o-mini-tts", "voice": "alloy"}
+        actions = ["resume-video", "sendText", "spend", "synthesize"]
+        consent = ["sendText", "spend", "synthesize"]
+        narration = {"target": "verified-entra-deployment", "publicSourceOnly": True,
+                     "requests": 1, "alreadyAttempted": False,
+                     "characters": len(self.text), "estimatedCostUsdMicros": 200}
+        grant = {**selected, "target": narration["target"],
+                 "maxCharacters": 250, "maxCostUsdMicros": 5000}
+
+        def plan(*, ready=False, permissions=(), approval=None):
+            result = policy.plan_video(
+                "yolo", "https://example.com/article", selected,
+                requested_actions=actions, per_project_consent=permissions,
+                yolo_speech_ready=ready, yolo_narration=narration,
+                yolo_narration_approval=approval)
+            self.assertTrue(result["urlOnlyYolo"])
+            self.assertEqual({k: result["resolvedPreferences"][k] for k in selected}, selected)
+            return result
+
+        def synthesize_script_if_allowed(result):
+            if set(consent) <= set(result["protectedActions"]):
+                self.configure_management()
+                code, _, err = self.invoke(self.command())
+                self.assertEqual((code, err), (0, ""))
+
+        pending = plan(permissions=consent)
+        self.assertFalse(pending["setupInvoked"])
+        self.assertCountEqual(pending["blockedActions"], actions)
+        synthesize_script_if_allowed(pending)
+        self.assert_no_requests()
+
+        self.run.side_effect = [completed(code=1)]
+        code, out, err = self.invoke(["doctor"])
+        self.assertEqual((code, err), (1, ""))
+        self.assertFalse(json.loads(out)["azure_cli"]["session_present"])
+        self.arm_request.assert_not_called()
+        self.build_opener.assert_not_called()
+
+        # The operator signs in; the intended deployment is still missing.
+        self.configure_management()
+        self.arm_request.side_effect = [
+            arm_json(account()), foundry.FoundryError("Setup needed: could not read the intended deployment.")
+        ]
+        code, out, err = self.invoke(self.command("check"))
+        self.assertEqual(code, 1)
+        self.assertTrue(json.loads(out)["account"]["disableLocalAuth"])
+        self.assertIn("deployment", err)
+        self.assertNotIn("resume-video", plan()["actions"])
+        self.assertFalse(self.output.exists())
+        self.build_opener.assert_not_called()
+
+        # Simulate the operator adding the exact deployment; the check is still read-only.
+        self.configure_management()
+        code, out, err = self.invoke(self.command("check"))
+        self.assertEqual((code, err), (0, ""))
+        report = json.loads(out)
+        self.assertEqual(report["deployment"]["model"], selected["speechModel"])
+        self.assertFalse(report["inference_tested"])
+        self.build_opener.assert_not_called()
+        self.assertEqual(self.run.call_count, 2)
+
+        greeting_file = self.folder / "greeting.txt"
+        greeting_file.write_text("Hello, world!", encoding="utf-8")
+        greeting = self.folder / "greeting.wav"
+        self.configure_management()
+        cmd = self.command()
+        cmd[cmd.index("--text-file") + 1] = str(greeting_file)
+        cmd[cmd.index("--out") + 1] = str(greeting)
+        code, _, err = self.invoke(cmd)
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(greeting.read_bytes(), wav_bytes())
+        opened = self.build_opener.return_value.open
+        self.assertEqual(json.loads(opened.call_args.args[0].data)["input"], "Hello, world!")
+        for permissions in ([], consent[:-1]):
+            with self.subTest(permissions=permissions):
+                blocked = plan(ready=True, permissions=permissions)
+                self.assertIn("resume-video", blocked["actions"])
+                self.assertIn("synthesize", blocked["blockedActions"])
+                self.assertCountEqual(
+                    blocked["permissionsRequired"], set(consent) - set(permissions))
+                synthesize_script_if_allowed(blocked)
+                self.assertEqual(opened.call_count, 1)
+                self.assertFalse(self.output.exists())
+
+        approved = plan(ready=True, approval=grant)
+        self.assertEqual(approved["perProjectConsent"], [])
+        self.assertCountEqual(approved["automaticAuthorizations"], consent)
+        self.assertCountEqual(approved["protectedActions"], consent)
+        self.assertIn("resume-video", approved["actions"])
+        self.assertEqual(approved["blockedActions"], [])
+        synthesize_script_if_allowed(approved)
+        self.assertEqual(self.output.read_bytes(), wav_bytes())
+        self.assertEqual(opened.call_count, 2)
+        request = opened.call_args.args[0]
+        self.assertEqual(json.loads(request.data)["input"], self.text)
+        self.assertEqual(request.get_header("Authorization"), "Bearer " + SECRET)
+        self.assertIsNone(request.get_header("Api-key"))
+
     def test_management_metadata_cannot_echo_credentials(self):
         cases = (
             ("location", "check", 1),

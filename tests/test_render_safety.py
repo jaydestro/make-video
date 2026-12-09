@@ -449,6 +449,25 @@ class MediaStaging(unittest.TestCase):
             {"clip.jpg.png", "clip.mp4.mkv"},
         )
 
+    def test_same_named_images_keep_their_directories_without_overwriting(self):
+        png = subprocess.run([
+            "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=16x16",
+            "-frames:v", "1", "-c:v", "png", "-f", "image2pipe", "pipe:1",
+        ], check=True, capture_output=True).stdout
+        for relative in (Path("opening/photo.png"), Path("closing/photo.png")):
+            self.file(self.drop, relative, png)
+            snapshot = render_safety.stage_media(
+                self.drop, relative, self.snapshot, Path("user-media") / relative)
+            destination = Path("render-media") / relative.parent / (relative.name + ".normalized")
+            args = (self.snapshot, snapshot.relative_to(self.snapshot), self.snapshot, destination)
+            normalized = render_safety.normalize_media(*args)
+            self.assertEqual(normalized, self.snapshot / "render-media" / relative.parent / "photo.png.png")
+            original = normalized.read_bytes()
+            self.assertTrue(original)
+            with self.assertRaises(FileExistsError):
+                render_safety.normalize_media(*args)
+            self.assertEqual(normalized.read_bytes(), original)
+
     def test_normalizer_never_places_source_path_in_media_tool_arguments(self):
         self.file(self.drop, "input.bin", b"content")
         staged = render_safety.stage_media(self.drop, "input.bin", self.snapshot)

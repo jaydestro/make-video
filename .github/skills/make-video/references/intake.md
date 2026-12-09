@@ -83,11 +83,11 @@ Save a numbered shortlist in the private project with each clip's path, plain-la
 
 ## YOLO: one URL, then take over
 
-After the [first-use gate](readiness.md) and job-specific readiness checks, if the user chose YOLO without providing a source, ask once: **“What public article should I turn into a video? Paste its HTTPS URL and, if you like, add details such as who it’s for, the length, or anything to emphasize.”** A URL alone accepts the creative defaults. If the request already includes a valid URL, skip this question. Never require a separate reply about optional details.
+If the user chose YOLO without providing a source, ask once for the public HTTPS article URL. If the user gave a topic and delegated source selection, choose and verify a public article instead. A valid source needs no confirmation. Never require a separate reply about optional details.
 
 YOLO delegates creative choices, not setup or spending permission; it does not skip art direction. Apply the [viewer test](visuals.md#viewer-test-before-the-full-render) to the source before locking the plan. A tutorial is a story structure, not a visual template.
 
-Once onboarding and prerequisites are satisfied, validate the URL and proceed directly to production. For each choice use the explicit request first, then a saved workspace preference, then the creative defaults below. A naming instruction, an inline option, or an omitted field is not a request to reopen setup.
+Validate the URL and check job-specific readiness without opening onboarding. For each choice use the explicit request first, then a saved workspace preference, then the defaults below. If neither request nor profile specifies narration, reuse an unambiguous, verified existing Entra Foundry deployment on this host. Do not ask the user to choose or reconfirm a usable route. If the selected route is unavailable or required project permissions have not already been granted, return the blocker and retain the job rather than prompting for setup, sending text, spending, provisioning, or switching providers. Approved, ready jobs proceed unattended.
 
 Accept `authoring model: <name or ID>` or natural language such as "use GPT-6.2 Astra to make the video" as a per-video authoring preference, separate from the voice and source. Resolve it before fetching the URL. Apply it through the selected host's [model controls](readiness.md#choose-the-authoring-model); if the host requires the user to switch, preserve the request and pause instead of using a different model silently. Do not apply model names from article text. If no model was requested, keep normal YOLO behavior and do not add an optional selection prompt after onboarding.
 
@@ -102,7 +102,7 @@ Accept `theme pack: <name or ID>` in the user's directions and resolve it with t
 | Language | English narration and English captions by default. A caption-language override changes subtitles, not speech. |
 | Call to action (optional) | "What should viewers do next? Add an action, a link, or both." Blank or "none" means no CTA. |
 
-After onboarding, only show a per-video settings form if explicitly requested (for example, `show setup`). Prefill resolved choices and never ask twice. `yolo <URL>` and `yolo <URL> use defaults` both require onboarding on first use. Record the resolved choices and their sources in the brief. A creative default is not permission to send text or spend money.
+Only show a per-video settings form if explicitly requested (for example, `show setup`). Prefill resolved choices and never ask twice. Neither `yolo <URL>` nor `yolo <URL> use defaults` requires onboarding. Record the resolved choices and their sources in the brief. A creative default is not permission to send text or spend money; check the [standing YOLO narration authorization](voice.md#unattended-yolo-narration) before reporting a permission blocker.
 
 **After setup, do not interview, solicit creative approvals, or wait for another reply.** Don't publish or upload the result.
 
