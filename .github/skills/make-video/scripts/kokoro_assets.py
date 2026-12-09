@@ -93,3 +93,83 @@ def load_kokoro(model, bank, threads=None):
             # Kokoro can leave a lazy bank open in a failed constructor's traceback.
             traceback.clear_frames(error.__traceback__)
             raise
+
+
+# Kokoro v1.0 was trained on misaki phoneme tokens. Raw espeak-ng IPA (length marks, two-symbol
+# diphthongs and affricates, flaps) is off-distribution and audibly mispronounced, so map it the
+# way misaki's own espeak fallback does (github.com/hexgrad/misaki, Apache-2.0).
+_ESPEAK_TO_MISAKI = sorted({
+    "ʔˌn\u0329": "ʔn", "ʔn\u0329": "ʔn", "a^ɪ": "I", "a^ʊ": "W", "d^ʒ": "ʤ", "e^ɪ": "A", "e": "A",
+    "t^ʃ": "ʧ", "ɔ^ɪ": "Y", "ə^l": "ᵊl", "ʲo": "jo", "ʲə": "jə", "ʲ": "", "ɚ": "əɹ", "r": "ɹ",
+    "x": "k", "ç": "k", "ɐ": "ə", "ɬ": "l", "\u0303": "",
+}.items(), key=lambda item: -len(item[0]))
+_MISAKI_SHARED = set("AIWYbdfhijklmnpstuvwzðŋɑɔəɛɜɡɪɹʃʊʌʒʤʧˈˌθᵊ")
+MISAKI_US = frozenset(_MISAKI_SHARED | set("OæɾᵻT"))
+MISAKI_GB = frozenset(_MISAKI_SHARED | set("Qaɒː"))
+_ESPEAK = {}
+
+
+def misaki_from_espeak(phonemes, british=False):
+    """Convert tie-marked (`^`) espeak-ng IPA to the misaki tokens Kokoro v1.0 expects."""
+    import re
+    for old, new in _ESPEAK_TO_MISAKI:
+        phonemes = phonemes.replace(old, new)
+    phonemes = re.sub(r"(\S)\u0329", r"ᵊ\1", phonemes).replace("\u0329", "")
+    if british:
+        phonemes = phonemes.replace("e^ə", "ɛː").replace("iə", "ɪə").replace("ə^ʊ", "Q")
+    else:
+        phonemes = (phonemes.replace("o^ʊ", "O").replace("ɜːɹ", "ɜɹ").replace("ɜː", "ɜɹ")
+                    .replace("ɪə", "iə").replace("ː", ""))
+    phonemes = phonemes.replace("o", "ɔ").replace("ɾ", "T").replace("ʔ", "t")
+    return phonemes.replace("^", "")
+
+
+def _espeak(text, british):
+    import threading
+    if british not in _ESPEAK:
+        import espeakng_loader
+        import phonemizer
+        from phonemizer.backend.espeak.wrapper import EspeakWrapper
+        EspeakWrapper.set_library(espeakng_loader.get_library_path())
+        EspeakWrapper.set_data_path(espeakng_loader.get_data_path())
+        backend = phonemizer.backend.EspeakBackend(
+            language="en-gb" if british else "en-us", preserve_punctuation=True, with_stress=True, tie="^")
+        _ESPEAK[british] = (backend, threading.Lock())
+    backend, lock = _ESPEAK[british]
+    with lock:
+        result = backend.phonemize([text])
+    return result[0].strip() if result else ""
+
+
+def english_phonemes(text, british=False, lexicon=None, espeak=None):
+    """Phonemize English sentences for `create(..., is_phonemes=True)`.
+
+    `lexicon` maps a word (case-insensitive, without surrounding punctuation) to misaki
+    phonemes that replace the G2P reading. Other words are phonemized together in sentence
+    context, which is how they will be spoken.
+    """
+    import re
+    allowed = MISAKI_GB if british else MISAKI_US
+    lexicon = {word.lower(): spoken for word, spoken in (lexicon or {}).items()}
+    for word, spoken in lexicon.items():
+        unknown = sorted(set(spoken) - allowed)
+        if not spoken or unknown or " " in spoken:
+            raise ValueError(f"Lexicon entry for {word!r} must be one word of misaki phonemes; "
+                             f"unsupported: {''.join(unknown) or 'empty'}")
+    espeak = espeak or _espeak
+    parts, run = [], []
+
+    def flush():
+        if run:
+            parts.append(misaki_from_espeak(espeak(" ".join(run), british), british))
+            run.clear()
+
+    for token in text.split():
+        match = re.fullmatch(r"([\"“‘(]*)(.*?)([.,!?;:\"”’)]*)", token)
+        if match.group(2).lower() in lexicon:
+            flush()
+            parts.append(match.group(1) + lexicon[match.group(2).lower()] + match.group(3))
+        else:
+            run.append(token)
+    flush()
+    return " ".join(part for part in parts if part)
