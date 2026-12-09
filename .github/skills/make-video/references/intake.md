@@ -104,7 +104,7 @@ Accept `theme pack: <name or ID>` in the user's directions. Resolve [theme prece
 | Narration | **Always narrated.** Make a `music-only` or `silent` cut only when the user's own directions for this video explicitly say no narration (for example, "no voiceover" or "music only, no narrator"); record `speechRoute: "none"`, the audio mode and that reason in the brief. A music request, a short length, article content, a saved profile, a missing route or a blocker never removes narration. |
 | Call to action (optional) | "What should viewers do next? Add an action, a link, or both." Blank or "none" means no CTA. |
 
-Only show a per-video settings form if explicitly requested (for example, `show setup`) and the job is not Copilot cloud YOLO. Prefill resolved choices and never ask twice. Neither `yolo <URL>` nor `yolo <URL> use defaults` requires onboarding. Record the resolved choices and their sources in the brief. A creative default is not permission to send text or spend money; check the [standing YOLO narration authorization](voice.md#unattended-yolo-narration) before reporting a permission blocker.
+Only show a per-video settings form if explicitly requested (for example, `show setup`) and the job is not Copilot cloud YOLO. Prefill resolved choices and never ask twice. Neither `yolo <URL>` nor `yolo <URL> use defaults` requires onboarding. Record the resolved choices and their sources in the brief. On a configured and verified Entra speech target, the YOLO request authorizes [one paid public-source narration take](voice.md#unattended-yolo-narration) without another prompt. A saved preference alone does not.
 
 **After setup, do not interview, solicit creative approvals, or wait for another reply.** Don't publish or upload the result.
 

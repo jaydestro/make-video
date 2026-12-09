@@ -10,6 +10,8 @@ For an existing Skills CLI installation, use `npx skills update make-video`. As 
 
 Use only what your selected route needs. Onboarding discovery is read-only. Missing tools, downloads, authentication or resources are handed to an authorized operator as a separate task, not performed by the video agent. Permission for billable narration is separate from setup.
 
+For a YOLO video, the request itself authorizes one paid narration of the public-source script on your configured Entra-backed Foundry or Azure Speech target. The agent verifies that target on the machine making the video; it does not prompt again, buy a greeting, or change resources. Existing limits still apply.
+
 If FFmpeg is required but missing on the chosen machine, the agent asks you or your runner administrator to install an approved build, including `ffprobe` and the required codecs, then tells you what to recheck. A verified native encoder is an alternative; neither is assumed from a different machine's setup.
 
 | Route or operation | Requirements |

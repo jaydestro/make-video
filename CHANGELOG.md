@@ -2,6 +2,10 @@
 
 Version numbers below refer to published Claude Code plugin releases unless marked unreleased. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
+## 1.10.0 (unreleased)
+
+- YOLO now uses a configured, verified Entra-backed Foundry or Azure Speech target for one public-source narration take without a separate paid confirmation. Existing spending limits still apply; guided sessions, API-key routes and setup permissions are unchanged.
+
 ## 1.9.0 (unreleased)
 
 - Local Kokoro narration now uses the phoneme alphabet the model was trained on. The bundled helper converts English to misaki tokens instead of passing raw espeak-ng IPA, whose long vowels, diphthongs and flaps Kokoro v1.0 never saw in training. The voice gallery samples were regenerated with the corrected path.

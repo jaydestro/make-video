@@ -349,7 +349,7 @@ class FoundryHelper(unittest.TestCase):
         self.assertEqual(self.run.call_count, 2)
         self.build_opener.assert_not_called()
 
-    def test_keyless_yolo_skips_onboarding_and_runs_with_standing_authorization(self):
+    def test_keyless_yolo_skips_onboarding_and_runs_on_verified_entra_target(self):
         policy_spec = importlib.util.spec_from_file_location(
             "onboarding_policy", HELPER.with_name("onboarding_policy.py"))
         policy = importlib.util.module_from_spec(policy_spec)
@@ -360,15 +360,14 @@ class FoundryHelper(unittest.TestCase):
         narration = {"target": "verified-entra-deployment", "publicSourceOnly": True,
                      "requests": 1, "alreadyAttempted": False,
                      "characters": len(self.text), "estimatedCostUsdMicros": 200}
-        grant = {**selected, "target": narration["target"],
-                 "maxCharacters": 250, "maxCostUsdMicros": 5000}
+        target = {**selected, "target": narration["target"]}
 
-        def plan(*, ready=False, permissions=(), approval=None):
+        def plan(*, ready=False, permissions=(), verified=None):
             result = policy.plan_video(
                 "yolo", "https://example.com/article", selected,
                 requested_actions=actions, per_project_consent=permissions,
                 yolo_speech_ready=ready, yolo_narration=narration,
-                yolo_narration_approval=approval)
+                azure_login_verified=True, verified_entra_target=verified)
             self.assertTrue(result["urlOnlyYolo"])
             self.assertEqual({k: result["resolvedPreferences"][k] for k in selected}, selected)
             return result
@@ -438,7 +437,7 @@ class FoundryHelper(unittest.TestCase):
                 self.assertEqual(opened.call_count, 1)
                 self.assertFalse(self.output.exists())
 
-        approved = plan(ready=True, approval=grant)
+        approved = plan(ready=True, verified=target)
         self.assertEqual(approved["perProjectConsent"], [])
         self.assertCountEqual(approved["automaticAuthorizations"], consent)
         self.assertCountEqual(approved["protectedActions"], consent)

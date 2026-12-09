@@ -1023,6 +1023,38 @@ class ReadinessOnboardingPolicy(unittest.TestCase):
                 if result["mode"] == "yolo":
                     self.assertIn("report-blocker", result["actions"])
 
+    def test_configured_entra_yolo_is_bound_to_one_public_take_on_the_checked_target(self):
+        voice = {"speechRoute": "azure-speech", "speechModel": "MAI-Voice-2",
+                 "voice": "en-US-Ethan:MAI-Voice-2"}
+        binding = {**voice, "target": "checked-resource"}
+        take = {"target": binding["target"], "requests": 1, "characters": 80,
+                "publicSourceOnly": True, "alreadyAttempted": False}
+        options = dict(azure_login_verified=True, verified_entra_target=binding,
+                       yolo_speech_ready=True, yolo_narration=take,
+                       requested_actions=onboarding_policy.PROTECTED_ACTIONS)
+
+        def plan(mode="yolo", **changes):
+            return onboarding_policy.plan_video(
+                mode, "https://example.com/article", voice,
+                onboarding_marker=self.MARKER, **{**options, **changes})
+
+        for cloud in (False, True):
+            self.assertEqual(plan(copilot_cloud_worker=cloud)["protectedActions"],
+                             ["sendText", "spend", "synthesize"])
+        for changes in (
+            {"mode": "interview"}, {"azure_login_verified": False}, {"yolo_speech_ready": False},
+            {"copilot_cloud_worker": True, "yolo_speech_ready": False},
+            {"verified_entra_target": None}, {"overrides": {"speechAuth": "key"}},
+            {"overrides": {"voice": "other"}}, {"overrides": {"speechModel": "other"}},
+            {"verified_entra_target": {**binding, "target": "other"}},
+            {"yolo_narration": {**take, "requests": 2}},
+            {"yolo_narration": {**take, "publicSourceOnly": False}},
+            {"yolo_narration": {**take, "alreadyAttempted": True}},
+            {"yolo_narration_approval": {**binding, "maxCharacters": 10, "maxCostUsdMicros": 1}},
+        ):
+            with self.subTest(changes=changes):
+                self.assertEqual(plan(**changes)["protectedActions"], [])
+
     def test_checker_rejects_unverified_yolo_synthesis_even_with_full_consent(self):
         report = onboarding_policy.smoke_contract()
         target = next(fixture for fixture in report["fixtures"]

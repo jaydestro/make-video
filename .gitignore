@@ -1,5 +1,7 @@
 .local/
 out/
+/docs/presentations/*.pptx
+/docs/presentations/*.pdf
 .venv/
 .voice-env/
 __pycache__/
