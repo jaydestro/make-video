@@ -69,7 +69,7 @@ class VideoDeliveryWorkflow(unittest.TestCase):
 
         def run(mode):
             with tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
+                root = Path(temp).resolve()
                 completed = root / "completed/v1"
                 variant = completed / "portrait/burned"
                 variant.mkdir(parents=True)

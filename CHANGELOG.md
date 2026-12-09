@@ -2,6 +2,14 @@
 
 Version numbers below refer to published Claude Code plugin releases unless marked unreleased. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
+## 1.7.0 (unreleased)
+
+- YOLO runs unattended: no onboarding prompt, and choices follow the explicit request, then saved workspace preferences, then skill defaults. With no narration route specified or saved, reuse an unambiguous, verified existing Entra Foundry deployment. A separate, narrowly scoped standing authorization (`.local/make-video-yolo-approval.json`) can approve one YOLO narration send and spend within an integer cost ceiling.
+- YOLO is always narrated. A music-only or silent cut is made only when the user's own directions for that video explicitly say no narration; a music request, short length, article content, saved profile, missing route or blocker never removes narration.
+- Add the built-in **Neutral** design pack (`references/theme-neutral.md`) as the real default: source-led shots, readable type, one restrained accent, purposeful motion and no invented branding.
+- Delivery ZIPs require speech captions and a transcript only for narrated cuts. An explicitly approved `music-only` or `silent` cut, recorded as `audio_mode` in `qa-report.json`, carries `text-alternative.txt` instead and may include non-speech captions as a complete SRT/WebVTT pair. The PR publisher cross-checks the mode against the bundled QA report.
+- Add NoSQL OS host overrides for approvals, delegation, private project storage and state, and include the MIT license notice in the skill.
+
 ## 1.6.0 (unreleased)
 
 - On a confirmed GitHub Copilot cloud worker, make every new video there without asking where to run it or handing it off again. Recognize direct tasks by the cloud-agent runtime's environment as well as issue assignments.
