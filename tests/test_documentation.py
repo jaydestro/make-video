@@ -92,6 +92,23 @@ class VideoBriefIssueTemplate(unittest.TestCase):
                          "The issue template must match the brief in the skill reference")
 
 
+class SourceInspection(unittest.TestCase):
+    def test_url_workflow_requires_type_specific_recovery_before_blocking(self):
+        skill = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+        intake = (SKILL / "references" / "intake.md").read_text(encoding="utf-8")
+        self.assertIn("references/intake.md#source-inspection-and-recovery", skill)
+        section = intake.split("### Source inspection and recovery\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("Required before `blocked-source`", section)
+        for route in ("**Article or documentation:**", "**JavaScript app, gallery or link index:**",
+                      "**Public GitHub repository or file:**", "**Image or other media:**"):
+            self.assertIn(route, section)
+        self.assertIn("Inspect the README", section)
+        self.assertIn("available image/media-capable tool", section)
+        self.assertIn("five additional relevant public resources", section)
+        self.assertIn("same public-HTTPS, validated DNS/IP pinning", section)
+        self.assertIn("Continue unattended when sufficient evidence is found", section)
+
+
 class FirewallApproval(unittest.TestCase):
     def test_blocked_urls_need_owner_approval_and_no_bypass(self):
         readiness = (SKILL / "references" / "readiness.md").read_text(encoding="utf-8")
