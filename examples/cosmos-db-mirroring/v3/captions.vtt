@@ -1,0 +1,220 @@
+WEBVTT
+
+00:00:00.450 --> 00:00:01.940
+To mirror a network-restricted
+
+00:00:01.970 --> 00:00:04.430
+Azure Cosmos DB for NoSQL account
+
+00:00:04.430 --> 00:00:05.650
+into Microsoft Fabric,
+
+00:00:05.670 --> 00:00:06.855
+there are two decisions to make:
+
+00:00:07.460 --> 00:00:09.135
+First, can you enable
+
+00:00:09.135 --> 00:00:10.750
+public access temporarily
+
+00:00:10.960 --> 00:00:12.140
+and open the account firewall
+
+00:00:12.140 --> 00:00:13.240
+to Microsoft services
+
+00:00:13.370 --> 00:00:15.815
+or must public access stay off?
+
+00:00:16.900 --> 00:00:18.990
+Second, if public network access
+
+00:00:18.990 --> 00:00:19.820
+must remain off,
+
+00:00:19.990 --> 00:00:21.040
+are you ok paying
+
+00:00:21.040 --> 00:00:21.790
+to use Fabric's
+
+00:00:21.860 --> 00:00:22.900
+VNet Data Gateway?
+
+00:00:23.523 --> 00:00:24.643
+Both routes require
+
+00:00:24.643 --> 00:00:25.633
+a Fabric capacity
+
+00:00:25.633 --> 00:00:26.783
+in the account’s write region
+
+00:00:27.053 --> 00:00:29.253
+and Azure Cosmos DB
+
+00:00:29.253 --> 00:00:30.503
+data-plane role assignments
+
+00:00:30.763 --> 00:00:31.883
+for the connection identity.
+
+00:00:32.113 --> 00:00:33.483
+Enable continuous backup
+
+00:00:33.483 --> 00:00:34.873
+and use Microsoft Entra ID
+
+00:00:34.873 --> 00:00:36.043
+with account keys disabled.
+
+00:00:36.943 --> 00:00:38.193
+Give the connection identity
+
+00:00:38.193 --> 00:00:39.973
+metadata and analytics reads
+
+00:00:40.223 --> 00:00:41.533
+plus the Cosmos DB
+
+00:00:41.773 --> 00:00:43.493
+Built-in Data Contributor role.
+
+00:00:43.863 --> 00:00:45.803
+Enable the Fabric network ACL bypass
+
+00:00:45.803 --> 00:00:47.343
+and authorize your workspace ID.
+
+00:00:47.992 --> 00:00:50.092
+The firewall route has no gateway charge.
+
+00:00:50.262 --> 00:00:51.658
+In the Cosmos DB account's
+
+00:00:51.658 --> 00:00:52.382
+network setting,
+
+00:00:52.641 --> 00:00:55.038
+temporarily enable Selected networks.
+
+00:00:55.302 --> 00:00:57.782
+Allow all DataFactory IPv4 ranges
+
+00:00:57.782 --> 00:00:58.772
+for your Fabric region
+
+00:00:59.032 --> 00:01:02.032
+and all PowerQueryOnline IPv4 ranges worldwide.
+
+00:01:02.562 --> 00:01:03.817
+In Fabric, create a mirrored
+
+00:01:03.817 --> 00:01:05.147
+Azure Cosmos DB item,
+
+00:01:05.387 --> 00:01:06.997
+connect with your organizational account,
+
+00:01:07.027 --> 00:01:07.917
+and choose the database.
+
+00:01:08.457 --> 00:01:09.547
+Once replication runs,
+
+00:01:09.567 --> 00:01:10.677
+restore your network settings
+
+00:01:10.727 --> 00:01:11.417
+and check again.
+
+00:01:12.200 --> 00:01:13.830
+If public access must stay off,
+
+00:01:14.160 --> 00:01:15.870
+use a virtual network data gateway.
+
+00:01:16.190 --> 00:01:18.135
+Give it a dedicated delegated subnet,
+
+00:01:18.405 --> 00:01:20.795
+private DNS, and outbound access
+
+00:01:20.795 --> 00:01:22.285
+to Microsoft Entra ID.
+
+00:01:22.650 --> 00:01:24.060
+Test an Azure Cosmos DB
+
+00:01:24.060 --> 00:01:25.350
+v2 connection with OAuth.
+
+00:01:25.725 --> 00:01:27.725
+Use its ID in the Fabric REST API
+
+00:01:27.725 --> 00:01:28.515
+to create the mirror
+
+00:01:28.515 --> 00:01:29.255
+with a definition,
+
+00:01:29.495 --> 00:01:30.355
+then start mirroring.
+
+00:01:31.075 --> 00:01:31.995
+The VNet Data Gateway
+
+00:01:31.995 --> 00:01:33.325
+consumes Fabric capacity
+
+00:01:33.325 --> 00:01:34.075
+while it runs.
+
+00:01:34.280 --> 00:01:35.480
+Fabric uses the gateway
+
+00:01:35.480 --> 00:01:37.580
+to create and test the connection.
+
+00:01:37.910 --> 00:01:39.660
+Ongoing replication uses
+
+00:01:39.660 --> 00:01:40.960
+the Fabric Replicator service
+
+00:01:40.980 --> 00:01:42.610
+on Microsoft's internal network,
+
+00:01:42.770 --> 00:01:43.890
+outside the gateway
+
+00:01:43.950 --> 00:01:44.900
+and private endpoint.
+
+00:01:45.617 --> 00:01:46.849
+Open Monitor replication.
+
+00:01:46.942 --> 00:01:47.662
+Look for Running,
+
+00:01:47.807 --> 00:01:49.217
+then refresh and compare
+
+00:01:49.217 --> 00:01:49.957
+Rows replicated
+
+00:01:49.957 --> 00:01:50.947
+with your source containers.
+
+00:01:51.567 --> 00:01:53.117
+That confirms replication.
+
+00:01:53.267 --> 00:01:54.397
+Row counts alone
+
+00:01:54.447 --> 00:01:56.237
+can't tell you which path
+
+00:01:56.357 --> 00:01:57.167
+the data took.

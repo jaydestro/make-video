@@ -2,6 +2,10 @@
 
 Version numbers below refer to published Claude Code plugin releases unless marked unreleased. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
+## 1.10.2 (unreleased)
+
+- Yellow spoken-word caption highlights no longer use underlining. Delivery checks, quality guidance and product themes keep the moving yellow focus and stable neutral phrase without the extra decoration.
+
 ## 1.10.1 (unreleased)
 
 - URL videos inspect the supplied source type before declaring it blocked. Page shells, images and public repositories require bounded, relevant source gathering rather than an immediate request for a script or replacement URL.

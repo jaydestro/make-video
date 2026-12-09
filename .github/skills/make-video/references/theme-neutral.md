@@ -13,7 +13,7 @@ Use this pack for a clear, source-led film. It sets design defaults, not a fixed
 
 ## Color, type, and motion
 
-- **Color:** Let the subject set the palette. Use a quiet background, a strong foreground, and one accent with a job, such as identifying the active step. Reserve yellow for the default spoken-word highlight. Pair meaningful color changes with a label, shape, or other non-color cue.
+- **Color:** Let the subject set the palette. Use a quiet background, a strong foreground, and one accent with a job, such as identifying the active step. Reserve yellow, without underlining, for the default spoken-word highlight. Pair meaningful color changes in diagrams or UI states with a label, shape, or other non-color cue.
 - **Type:** Use one legible sans serif with distinct title and label weights; use true monospace for code and preserve interface typography in captures. Reframe or shorten optional labels rather than shrinking essential text. Check at phone size and aim for at least 4.5:1 contrast for ordinary text and 3:1 for large text and meaningful graphics. Use a solid backing when moving imagery compromises contrast.
 - **Motion:** Animate the subject or state change when it matters; avoid decorative zooms, flashes, and unrelated loops. Hold on a key result long enough to read it. For reduced motion, use stable before-and-after views that preserve the same information.
 - **Thumbnail:** Choose one representative subject or result from the actual cut. Use only a short label if needed; skip production notes and fine detail that disappears at preview size.

@@ -8,7 +8,7 @@ Use when deploying or operating workloads on Azure Kubernetes Service is the pri
 
 - Canvas `#0B1730`, surfaces `#172C4A`, primary text `#F3F8FF`, secondary text `#B8CBE0`, active path `#83BCFF`. These are editorial colors, not official artwork specifications.
 - Use Segoe UI Semibold for titles and cluster labels, Regular for captions, and a true monospace face for manifests, commands, and resource names. Record any permitted system-font fallback.
-- Reserve yellow and underline for the active spoken word. Check actual frames for 4.5:1 text contrast and 3:1 meaningful-graphic contrast, pairing color with labels or outline changes.
+- Reserve yellow, without underlining, for the active spoken word. Check actual frames for 4.5:1 text contrast and 3:1 meaningful-graphic contrast, pairing graphic-state color with labels or outline changes.
 
 ## Show the workload changing
 

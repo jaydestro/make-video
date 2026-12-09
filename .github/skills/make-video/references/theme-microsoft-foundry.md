@@ -8,7 +8,7 @@ Use when working with models, projects, inference, or evaluation in Microsoft Fo
 
 - Canvas `#12162B`, surfaces `#212942`, primary text `#F5F6FF`, secondary text `#C2C8DF`, active path `#AFA7FF`. These are editorial colors; do not apply them to official artwork.
 - Use Segoe UI Semibold for titles and model labels, Regular for captions, and a true monospace face for code and payloads. If unavailable or not permitted, use a permitted system sans serif and record it.
-- Reserve yellow and an underline for the active spoken word. Check 4.5:1 text contrast and 3:1 meaningful-graphic contrast against actual frames; pair color with labels or line styles.
+- Reserve yellow, without underlining, for the active spoken word. Check 4.5:1 text contrast and 3:1 meaningful-graphic contrast against actual frames; pair graphic-state color with labels or line styles.
 
 ## Make the model workflow visible
 

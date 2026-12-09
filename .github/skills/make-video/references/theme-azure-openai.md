@@ -8,7 +8,7 @@ Use when the primary lesson concerns Azure OpenAI deployments or API use. Do not
 
 - Canvas `#0B192B`, surfaces `#142E46`, primary text `#F3F8FF`, secondary text `#B6CCDE`, active path `#69D8EB`. These are editorial palette choices, not official logo colors.
 - Use Segoe UI Semibold for titles and deployment labels, Regular for captions, and a true monospace face for code, API names, and payloads. Document any permitted system-font fallback.
-- Reserve yellow and underline for the spoken word. Verify 4.5:1 text contrast and 3:1 meaningful-graphic contrast in the encoded picture; use labeled or shaped states, not color alone.
+- Reserve yellow, without underlining, for the spoken word. Verify 4.5:1 text contrast and 3:1 meaningful-graphic contrast in the encoded picture; use labeled or shaped diagram states, not color alone.
 
 ## Follow one request
 

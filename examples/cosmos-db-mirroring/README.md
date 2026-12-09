@@ -1,4 +1,14 @@
-# Azure Cosmos DB to Microsoft Fabric: a diagram shot
+# Azure Cosmos DB to Microsoft Fabric
+
+## Watch version 3
+
+A two-minute walkthrough of mirroring a network-restricted Azure Cosmos DB account into Microsoft Fabric, covering firewall rules and the virtual network data gateway.
+
+**[Watch the video](v3/video.mp4?raw=true)** · [English captions (WebVTT)](v3/captions.vtt) · [Thumbnail](v3/thumbnail.png)
+
+The original video, captions and thumbnail are kept together in `v3/`. The video is 1920x1080 with H.264 video and AAC audio.
+
+## Diagram treatment
 
 ![A dashed connection test reaches Azure Cosmos DB through a private endpoint. A separate solid cyan path carries ongoing replication through Fabric Replicator to Microsoft Fabric.](routes.jpg)
 
