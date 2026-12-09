@@ -61,43 +61,41 @@ class VideoDeliveryWorkflow(unittest.TestCase):
     def test_ready_step_requires_the_delivered_revision(self):
         import os
         import subprocess
-        import tempfile
         import textwrap
 
         workflow = WORKFLOW.read_text(encoding="utf-8")
         step = workflow.split("- name: Mark delivered PR ready for review", 1)[1]
         script = textwrap.dedent(step.split("        run: |\n", 1)[1])
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            gh = root / "gh"
-            gh.write_text(
-                "#!/bin/bash\n"
-                "if [[ \"$*\" == *headRefOid* ]]; then echo \"$HEAD_SHA\"; "
-                "elif [[ \"$*\" == *isDraft* ]]; then echo \"$IS_DRAFT\"; "
-                "elif [[ \"$1 $2\" == 'pr ready' ]]; then echo ready >> \"$CALLS\"; "
-                "else exit 1; fi\n",
-                encoding="utf-8",
-            )
-            gh.chmod(0o755)
-            calls = root / "calls"
-            env = {
-                **os.environ, "PATH": f"{root}:{os.environ['PATH']}",
-                "PR_NUMBER": "66", "REPOSITORY": "owner/repo", "DELIVERED_SHA": "verified",
-                "CALLS": str(calls),
-            }
-            for head, draft, success, ready in (
-                ("verified", "true", True, True),
-                ("verified", "false", True, False),
-                ("changed", "true", False, False),
-            ):
-                with self.subTest(head=head, draft=draft):
-                    calls.unlink(missing_ok=True)
-                    result = subprocess.run(
-                        ["bash", "-c", script], capture_output=True, text=True,
-                        env={**env, "HEAD_SHA": head, "IS_DRAFT": draft},
-                    )
-                    self.assertEqual(result.returncode == 0, success, result.stderr)
-                    self.assertEqual(calls.exists(), ready)
+        fake_gh = """\
+gh() {
+    case "$*" in
+        *headRefOid*) echo "$HEAD_SHA" ;;
+        *isDraft*) echo "$IS_DRAFT" ;;
+        "pr ready $PR_NUMBER --repo $REPOSITORY") echo called-ready ;;
+        *) return 1 ;;
+    esac
+}
+"""
+        bash = "bash"
+        if os.name == "nt":
+            # WSL's bash.exe does not inherit the Windows fixture environment.
+            git_exec = subprocess.check_output(["git", "--exec-path"], text=True).strip()
+            bash = Path(git_exec).parents[2] / "bin" / "bash.exe"
+        for head, draft, status, ready in (
+            ("verified", "true", 0, True),
+            ("verified", "false", 0, False),
+            ("changed", "true", 1, False),
+        ):
+            with self.subTest(head=head, draft=draft):
+                result = subprocess.run(
+                    [bash, "-c", fake_gh + script], capture_output=True, text=True,
+                    env={**os.environ, "HEAD_SHA": head, "IS_DRAFT": draft,
+                         "PR_NUMBER": "66", "REPOSITORY": "owner/repo", "DELIVERED_SHA": "verified"},
+                )
+                self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+                self.assertEqual(result.stdout.splitlines().count("called-ready"), int(ready))
+                if head != "verified":
+                    self.assertIn("PR head changed after delivery", result.stderr)
 
     def test_validator_accepts_narrated_and_no_narration_bundles(self):
         import json

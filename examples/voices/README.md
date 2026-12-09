@@ -73,6 +73,8 @@ python examples/voices/synthesize.py --gallery --out-dir .local/auditions/assets
 
 `--list` reads the installed bank and lists all 28 English IDs. Pick any of them for custom text. The helper selects `en-us` or `en-gb` from the ID and uses ONNX Runtime's CPU provider. Gallery generation requires an explicit destination and never overwrites existing WAVs. If storing the two assets elsewhere, pass `--model-dir PATH`.
 
+New takes keep the voice's own punctuation pauses and use overlapping context for long passages. The table above measures the checked-in reference recordings, not new renders.
+
 ## Source, rights, and more voices
 
 - **Model:** Hexgrad publishes [Kokoro-82M v1.0](https://huggingface.co/hexgrad/Kokoro-82M), with weights under [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). Its model card describes the training data and attributes third-party datasets.

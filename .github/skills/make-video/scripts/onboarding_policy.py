@@ -24,6 +24,7 @@ SUBJECT_THEME_PACKS = {
 }
 PREFERENCE_FIELDS = frozenset({
     "authoringModel",
+    "designSkill",
     "speechRoute",
     "speechAuth",
     "speechModel",
@@ -107,6 +108,7 @@ REQUIRED_FIXTURES = {
     "first-run YOLO": "video",
     "unverified URL-only YOLO blocks synthesis": "video",
     "returning URL-only YOLO": "video",
+    "configured Entra YOLO narration": "video",
     "one-off setup completed": "video",
     "project consent is separate": "video",
     "Foundry synthesis fully consented": "video",
@@ -150,6 +152,8 @@ def _preferences(values):
         raise ValueError("cosmosAppearance must be 'light' or 'dark'")
     if "speechAuth" in preferences and preferences["speechAuth"] not in SPEECH_AUTH_METHODS:
         raise ValueError("speechAuth must be 'entra' or 'key'")
+    if "designSkill" in preferences and preferences["designSkill"] not in ("impeccable", "frontend-design", "none"):
+        raise ValueError("designSkill must be 'impeccable', 'frontend-design' or 'none'")
     return preferences
 
 
@@ -211,23 +215,31 @@ def _has_onboarding_marker(marker):
             and marker["completed"] is True)
 
 
-def _yolo_remote_consent(profile, values, narration, approval):
-    """Check a separate standing grant against this run's exact narration plan."""
-    if not isinstance(narration, dict) or not isinstance(approval, dict):
+def _yolo_remote_consent(profile, values, narration, approval, verified_entra_target):
+    """Authorize one public-source take on a host-verified target; honor saved limits."""
+    if not isinstance(narration, dict):
         return frozenset()
-    for key in ("speechRoute", "speechModel", "voice"):
-        choice = values.get(key)
-        if not isinstance(choice, str) or not choice.strip() or not (
-            choice == (profile or {}).get(key) == approval.get(key)
-        ):
-            return frozenset()
     target = narration.get("target")
-    if not isinstance(target, str) or not target.strip() or target != approval.get("target"):
+    if not isinstance(target, str) or not target.strip():
         return frozenset()
     if (narration.get("publicSourceOnly") is not True
             or narration.get("alreadyAttempted") is not False
             or type(narration.get("requests")) is not int or narration["requests"] != 1):
         return frozenset()
+    if type(narration.get("characters")) is not int or narration["characters"] < 1:
+        return frozenset()
+    # A configured grant, even an invalid one, must never be bypassed by discovery.
+    binding = verified_entra_target if approval is None else approval
+    if not isinstance(binding, dict) or binding.get("target") != target:
+        return frozenset()
+    for key in ("speechRoute", "speechModel", "voice"):
+        choice = values.get(key)
+        if not isinstance(choice, str) or not choice.strip() or choice != binding.get(key):
+            return frozenset()
+        if approval is not None and choice != (profile or {}).get(key):
+            return frozenset()
+    if approval is None:
+        return FOUNDRY_SYNTHESIS_CONSENTS
     for field, limit, minimum in (("characters", "maxCharacters", 1),
                                   ("estimatedCostUsdMicros", "maxCostUsdMicros", 0)):
         amount, maximum = narration.get(field), approval.get(limit)
@@ -241,6 +253,7 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
                *, onboarding_marker=None, session_setup_complete=False,
                yolo_speech_ready=False, verified_yolo_foundry=None,
                yolo_narration=None, yolo_narration_approval=None,
+               verified_entra_target=None,
                copilot_issue_assignment=False, copilot_cloud_worker=False,
                azure_login_verified=False, verified_primary_subject=None):
     """Plan one project using host-supplied completion and a subject verified during intake.
@@ -296,7 +309,9 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
             if sources.get("speechAuth") != "per-video":
                 values.pop("speechAuth", None)
                 sources.pop("speechAuth", None)
-        # The cloud recipe (local) or the verified Entra login is this job's speech check.
+        # A cloud recipe or login can unblock routing, but cannot verify the billing target.
+        if values.get("speechRoute") in REMOTE_SPEECH_ROUTES and yolo_speech_ready is not True:
+            verified_entra_target = None
         yolo_speech_ready = True
     route = values.get("speechRoute")
     automatic = set()
@@ -337,7 +352,9 @@ def plan_video(mode, source_url, profile, overrides=None, per_project_consent=No
     if (url_only_yolo and not yolo_blocked and isinstance(route, str)
             and route in REMOTE_SPEECH_ROUTES):
         automatic |= _yolo_remote_consent(
-            profile, values, yolo_narration, yolo_narration_approval)
+            profile, values, yolo_narration, yolo_narration_approval,
+            verified_entra_target if (azure_login_verified is True
+                                      and values.get("speechAuth", "entra") == "entra") else None)
     authorized_permissions = consent | automatic
     subject_theme = SUBJECT_THEME_PACKS.get(verified_primary_subject)
     if (not onboarding_required and mode != "revision" and subject_theme
@@ -502,6 +519,15 @@ def smoke_contract():
                  "yolo", url, legacy, onboarding_marker=marker, yolo_speech_ready=True,
                  per_project_consent=FOUNDRY_SYNTHESIS_CONSENTS,
                  requested_actions={"synthesize"})},
+            {"name": "configured Entra YOLO narration",
+             **plan_video(
+                 "yolo", url, {**legacy, "voice": "alloy"}, yolo_speech_ready=True,
+                 azure_login_verified=True, verified_entra_target={
+                     "speechRoute": "foundry", "speechModel": "gpt-4o-mini-tts",
+                     "voice": "alloy", "target": "checked-deployment"},
+                 yolo_narration={"target": "checked-deployment", "publicSourceOnly": True,
+                                 "alreadyAttempted": False, "requests": 1, "characters": 80},
+                 requested_actions=PROTECTED_ACTIONS)},
             {"name": "Copilot issue YOLO is headless",
              **plan_video(
                  "yolo", url, {}, copilot_issue_assignment=True,
@@ -605,6 +631,9 @@ def check_contract(report):
                        and fixture.get("speechRoute") == "local")
         yolo_grant = (automatic == FOUNDRY_SYNTHESIS_CONSENTS
                       and fixture.get("urlOnlyYolo") is True
+                      and name == "configured Entra YOLO narration"
+                      and fixture.get("azureLoginVerified") is True
+                      and fixture.get("resolvedPreferences", {}).get("speechAuth", "entra") == "entra"
                       and fixture.get("speechRoute") in REMOTE_SPEECH_ROUTES)
         if automatic and (fixture.get("policyScope") != "video"
                           or not (cloud_grant or yolo_grant)):
@@ -694,6 +723,12 @@ def check_contract(report):
         failures.append("first-run URL-only YOLO lost an explicit video override")
     if "synthesize" not in returning_url.get("protectedActions", ()):
         failures.append("returning URL-only YOLO did not plan consented synthesis")
+    configured = by_name["configured Entra YOLO narration"]
+    if (configured.get("automaticAuthorizations") != sorted(FOUNDRY_SYNTHESIS_CONSENTS)
+            or configured.get("protectedActions") != sorted(FOUNDRY_SYNTHESIS_CONSENTS)
+            or configured.get("perProjectConsent") or configured.get("permissionsRequired")
+            or set(configured.get("blockedActions", ())) != PROTECTED_ACTIONS - FOUNDRY_SYNTHESIS_CONSENTS):
+        failures.append("configured Entra YOLO did not authorize exactly the requested narration")
     headless = sorted(CLOUD_LOCAL_SETUP_ACTIONS | {"synthesize"})
     for name, protected in (("Copilot issue YOLO is headless", ["synthesize"]),
                             ("Direct Copilot cloud YOLO is headless", headless)):

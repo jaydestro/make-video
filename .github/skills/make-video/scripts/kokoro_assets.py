@@ -3,6 +3,7 @@
 import hashlib
 import io
 from pathlib import Path
+import re
 import tempfile
 import traceback
 
@@ -111,12 +112,14 @@ _ESPEAK = {}
 
 def misaki_from_espeak(phonemes, british=False):
     """Convert tie-marked (`^`) espeak-ng IPA to the misaki tokens Kokoro v1.0 expects."""
-    import re
+    if british:
+        # Match SQUARE before the shared FACE substitution consumes its 'e'.
+        phonemes = phonemes.replace("e^ə", "ɛː").replace("i^ə", "ɪə").replace("iə", "ɪə")
     for old, new in _ESPEAK_TO_MISAKI:
         phonemes = phonemes.replace(old, new)
     phonemes = re.sub(r"(\S)\u0329", r"ᵊ\1", phonemes).replace("\u0329", "")
     if british:
-        phonemes = phonemes.replace("e^ə", "ɛː").replace("iə", "ɪə").replace("ə^ʊ", "Q")
+        phonemes = phonemes.replace("ə^ʊ", "Q")
     else:
         phonemes = (phonemes.replace("o^ʊ", "O").replace("ɜːɹ", "ɜɹ").replace("ɜː", "ɜɹ")
                     .replace("ɪə", "iə").replace("ː", ""))
@@ -141,6 +144,13 @@ def _espeak(text, british):
     return result[0].strip() if result else ""
 
 
+_DOTTED_INITIALS = re.compile(r"(?:[A-Z]\.)+[A-Z]")
+_INITIALS_IN_COMPOUND = re.compile(_DOTTED_INITIALS.pattern + r"\.?(?=-[A-Za-z])")
+_LOWER_NEXT = re.compile(r"[ \t]+[a-z]")
+_ACRONYM_NEXT = re.compile(r"[ \t]+[A-Z]{2,}\b")
+_PHRASE_START = re.compile(r"(?:^|(?<=[.!?:\n]))[ \t]*(?:(?:the|an?)[ \t]+)?\Z", re.I)
+
+
 def english_phonemes(text, british=False, lexicon=None, espeak=None):
     """Phonemize English sentences for `create(..., is_phonemes=True)`.
 
@@ -148,7 +158,6 @@ def english_phonemes(text, british=False, lexicon=None, espeak=None):
     phonemes that replace the G2P reading. Other words are phonemized together in sentence
     context, which is how they will be spoken.
     """
-    import re
     allowed = MISAKI_GB if british else MISAKI_US
     lexicon = {word.lower(): spoken for word, spoken in (lexicon or {}).items()}
     for word, spoken in lexicon.items():
@@ -164,12 +173,41 @@ def english_phonemes(text, british=False, lexicon=None, espeak=None):
             parts.append(misaki_from_espeak(espeak(" ".join(run), british), british))
             run.clear()
 
-    for token in text.split():
-        match = re.fullmatch(r"([\"“‘(]*)(.*?)([.,!?;:\"”’)]*)", token)
-        if match.group(2).lower() in lexicon:
-            flush()
-            parts.append(match.group(1) + lexicon[match.group(2).lower()] + match.group(3))
+    for token in re.finditer(r"\S+", text):
+        prefix, word, suffix = re.fullmatch(r"([\"“‘(]*)(.*?)([.,!?;:\"”’)]*)", token[0]).groups()
+        key = word.lower()
+        if _DOTTED_INITIALS.fullmatch(word):
+            if suffix.startswith(".") and key + "." in lexicon:
+                key += "."
+            word = word.replace(".", "")
+            # A final dot can double as the sentence stop. Keep uncertain boundaries,
+            # including before a capitalized name or across a line break.
+            if suffix.startswith((".!", ".?", ".,", ".;", ".:")) or (
+                suffix == "." and (_LOWER_NEXT.match(text, token.end()) or (
+                    _ACRONYM_NEXT.match(text, token.end()) and
+                    _PHRASE_START.search(text, max(0, token.start() - 32), token.start())
+                ))
+            ):
+                suffix = suffix[1:]
         else:
-            run.append(token)
+            compound = _INITIALS_IN_COMPOUND.match(word)
+            if compound:
+                word = compound[0].replace(".", "") + word[compound.end():]
+        spoken = lexicon.get(key, lexicon.get(word.lower()))
+        if spoken is not None:
+            flush()
+            parts.append(prefix + spoken + suffix)
+        else:
+            run.append(prefix + word + suffix)
     flush()
     return " ".join(part for part in parts if part)
+
+
+def synthesize_english(engine, text, voice, speed=1.0, lexicon=None):
+    """Keep model-paced punctuation and use overlap only beyond a single inference window."""
+    from kokoro_onnx.config import MAX_PHONEME_LENGTH
+    british = voice.startswith("b")
+    phonemes = english_phonemes(text, british, lexicon)
+    return engine.create(phonemes, voice=voice, lang="en-gb" if british else "en-us",
+                         speed=speed, is_phonemes=True, sentence_pause=0.0, clause_pause=0.0,
+                         continuous=len(phonemes) > MAX_PHONEME_LENGTH)

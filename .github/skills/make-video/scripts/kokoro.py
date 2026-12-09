@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import wave
 
-from kokoro_assets import load_kokoro, english_phonemes
+from kokoro_assets import load_kokoro, english_phonemes, synthesize_english
 
 
 def main():
@@ -44,9 +44,7 @@ def main():
     if args.out.exists():
         parser.error("output already exists; choose a fresh path")
     engine = load_kokoro(args.model_dir / "kokoro-v1.0.onnx", args.model_dir / "voices-v1.0.bin")
-    phonemes = english_phonemes(args.text, british, lexicon)
-    audio, rate = engine.create(phonemes, voice=args.voice, lang="en-gb" if british else "en-us",
-                                speed=args.speed, is_phonemes=True)
+    audio, rate = synthesize_english(engine, args.text, args.voice, args.speed, lexicon)
     with args.out.open("xb") as file, wave.open(file, "wb") as wav:
         wav.setparams((1, 2, rate, 0, "NONE", "not compressed"))
         wav.writeframes((audio.clip(-1, 1) * 32767).astype("<i2").tobytes())
