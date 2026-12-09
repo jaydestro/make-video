@@ -45,12 +45,59 @@ class VideoDeliveryWorkflow(unittest.TestCase):
         self.assertNotIn("\n  pull_request:\n", workflow)
         self.assertNotIn("python3 pr/", workflow)
         comment_step = workflow.index("- name: Add or update the PR delivery comment")
+        ready_job = workflow.index("\n  ready:\n")
         ready_step = workflow.index("- name: Mark delivered PR ready for review")
-        self.assertGreater(ready_step, comment_step)
-        self.assertIn('if: steps.bundle.outputs.present == \'true\'', workflow[ready_step:])
+        self.assertGreater(ready_job, comment_step)
+        self.assertGreater(ready_step, ready_job)
+        self.assertIn("contents: read", workflow[workflow.index("\n  publish:\n"):ready_job])
+        self.assertIn("needs: publish", workflow[ready_job:ready_step])
+        self.assertIn("needs.publish.outputs.bundle-present == 'true'", workflow[ready_job:ready_step])
+        self.assertIn("contents: write", workflow[ready_job:ready_step])
+        self.assertNotIn("actions/checkout", workflow[ready_job:])
         self.assertIn("gh pr view", workflow[ready_step:])
         self.assertIn("--json isDraft --jq .isDraft", workflow[ready_step:])
         self.assertIn("gh pr ready", workflow[ready_step:])
+
+    def test_ready_step_requires_the_delivered_revision(self):
+        import os
+        import subprocess
+        import tempfile
+        import textwrap
+
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        step = workflow.split("- name: Mark delivered PR ready for review", 1)[1]
+        script = textwrap.dedent(step.split("        run: |\n", 1)[1])
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            gh = root / "gh"
+            gh.write_text(
+                "#!/bin/bash\n"
+                "if [[ \"$*\" == *headRefOid* ]]; then echo \"$HEAD_SHA\"; "
+                "elif [[ \"$*\" == *isDraft* ]]; then echo \"$IS_DRAFT\"; "
+                "elif [[ \"$1 $2\" == 'pr ready' ]]; then echo ready >> \"$CALLS\"; "
+                "else exit 1; fi\n",
+                encoding="utf-8",
+            )
+            gh.chmod(0o755)
+            calls = root / "calls"
+            env = {
+                **os.environ, "PATH": f"{root}:{os.environ['PATH']}",
+                "PR_NUMBER": "66", "REPOSITORY": "owner/repo", "DELIVERED_SHA": "verified",
+                "CALLS": str(calls),
+            }
+            for head, draft, success, ready in (
+                ("verified", "true", True, True),
+                ("verified", "false", True, False),
+                ("changed", "true", False, False),
+            ):
+                with self.subTest(head=head, draft=draft):
+                    calls.unlink(missing_ok=True)
+                    result = subprocess.run(
+                        ["bash", "-c", script], capture_output=True, text=True,
+                        env={**env, "HEAD_SHA": head, "IS_DRAFT": draft},
+                    )
+                    self.assertEqual(result.returncode == 0, success, result.stderr)
+                    self.assertEqual(calls.exists(), ready)
 
     def test_validator_accepts_narrated_and_no_narration_bundles(self):
         import json
