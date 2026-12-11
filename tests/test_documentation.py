@@ -92,6 +92,23 @@ class VideoBriefIssueTemplate(unittest.TestCase):
                          "The issue template must match the brief in the skill reference")
 
 
+class MusicStyles(unittest.TestCase):
+    def test_style_ids_match_wherever_users_can_name_them(self):
+        music = (SKILL / "references" / "music.md").read_text(encoding="utf-8")
+        section = music.split("## Music styles", 1)[1].split("\n## ", 1)[0]
+        tables = re.findall(r"((?:^\|.*\n)+)", section, re.M)
+        self.assertEqual(len(tables), 2, "Expected a style table and a recipe table")
+        ids = [re.findall(r"^\| `([a-z]+)` \|", table, re.M) for table in tables]
+        self.assertTrue(ids[0])
+        self.assertEqual(ids[0], ids[1], "Every style needs exactly one recipe, in the same order")
+        intake = (SKILL / "references" / "intake.md").read_text(encoding="utf-8")
+        yolo_row = re.search(r"^\| Music \| The agent .*$", intake, re.M).group(0)
+        self.assertEqual(re.findall(r"`([a-z]+)`", yolo_row.split("music: <style>", 1)[1])[:len(ids[0])], ids[0])
+        brief = (SKILL / "references" / "video-brief-template.md").read_text(encoding="utf-8")
+        field = re.search(r"^Music \((.*)\):$", brief, re.M).group(1)
+        self.assertEqual(re.findall(r"\b(" + "|".join(ids[0]) + r")\b", field), ids[0])
+
+
 class SourceInspection(unittest.TestCase):
     def test_url_workflow_requires_type_specific_recovery_before_blocking(self):
         skill = (SKILL / "SKILL.md").read_text(encoding="utf-8")
