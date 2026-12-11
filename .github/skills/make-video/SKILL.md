@@ -87,7 +87,7 @@ Resolve links relative to this installed folder. Read the applicable procedures 
 | --- | --- |
 | Readiness, defaults, voice gallery, or provider setup only | [Readiness and gallery](references/readiness.md); for speech authorization and setup, [voice](references/voice.md). Stop at the requested operation. |
 | New video | [Readiness and onboarding](references/readiness.md) first, then [interview and YOLO intake](references/intake.md) and [project storage and assets](references/projects.md). |
-| Every production or revision | [Quality contract and build stages](references/quality.md), [picture and story](references/visuals.md), [voice and permissions](references/voice.md), and [render, delivery and handoff](references/delivery.md). For edits, start with the handoff procedure and preserve earlier cuts. |
+| Every production or revision | [Quality contract and build stages](references/quality.md), [picture and story](references/visuals.md), [voice and permissions](references/voice.md), and [render, delivery and handoff](references/delivery.md). When the video may use music, also [music direction and scoring](references/music.md). For edits, start with the handoff procedure and preserve earlier cuts. |
 
 The [worked example](references/examples.md) illustrates the contract; its topic, timing and creative choices are not defaults. Apply the gate to the actual encoded deliverables in every mode. A delegated choice is not user approval. Report a failed measurement as failed, and an unavailable check as unverified. Neither qualifies as Ready.
 

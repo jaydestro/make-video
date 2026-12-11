@@ -2,6 +2,16 @@
 
 Version numbers below refer to published Claude Code plugin releases unless marked unreleased. Earlier skill changes are grouped by date rather than assigned retroactive versions.
 
+## 1.11.0 (unreleased)
+
+- Add [music direction and scoring](.github/skills/make-video/references/music.md). Before composing, the agent writes a music brief (role, tone words, a plain-language description, tempo, harmony, instruments, sections and hit points), scores to the storyboard's cuts, keeps melody out of the narration's way and ends on the final hold.
+- Original scores follow composition and synthesis craft rules instead of bare oscillators and repeated bars. Two contrasting sketches are auditioned against the real narration; guided interviews offer them as a choice, and a failed second attempt falls back to narration alone.
+- To use a royalty-free or library track, license it yourself and supply the file with its terms; the agent edits it to picture. The agent still never sources third-party music itself.
+- Add eight named music styles based on how production-music libraries score these kinds of video: **Focus**, **Tech pulse**, **Curious**, **Launch**, **Turnaround**, **Storyteller**, **Playful** and **Reflective**. Each has plain-language "sounds like" words, the subjects it suits, and a recipe covering tempo and groove, harmony, instrument roles, energy arc and what to avoid.
+- Scores leave room for the voice: a melody-free bed stem under speech, an EQ pocket at 1.5–3.5 kHz, energy built by adding parts rather than level, and an ending planned before the arrangement.
+- Guided interviews ask a dedicated music question that recommends the best-fitting style, offers the next two and **Narration only**. YOLO selects the style that best fits the subject without asking, records why and the runner-up, and accepts `music: <style>` or `music: none`.
+- The video brief and **Make a video** issue template add an optional **Music** field that accepts a style, a mood, `none` or a licensed track, and theme packs can name a style in an optional **Sound** line.
+
 ## 1.10.2 (unreleased)
 
 - Yellow spoken-word caption highlights no longer use underlining. Delivery checks, quality guidance and product themes keep the moving yellow focus and stable neutral phrase without the extra decoration.
