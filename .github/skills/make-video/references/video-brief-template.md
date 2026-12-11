@@ -16,6 +16,7 @@ Must-cover points:
 Length (short 30-60 seconds, standard 90-120 seconds, or a target):
 Screen shape (landscape, portrait, or both):
 Voice (name or ID):
+Music (a mood such as calm piano, none, or a track you've licensed):
 Theme pack (name or ID, or neutral):
 Appearance (light or dark, for the Cosmos DB theme):
 CTA (action, link, or both):

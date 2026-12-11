@@ -36,6 +36,7 @@ Do not assume public availability means permission. Preserve official artwork as
 - **Layout:** [title/opening treatment, focal action, spacing, caption-safe areas, and closing treatment]. Keep one idea in focus; recompose each orientation and check it at the smallest intended viewing size.
 - **Story motifs:** [real UI/code, footage, diagram objects, or other subject-specific cues]. For each recurring motif, name what it explains and where it is useful. Keep real evidence distinct from illustration.
 - **Motion:** [what changes on the spoken cue, how it settles, and the reading hold]. Keep unrelated elements still. For reduced motion, use equivalent stable before/after states.
+- **Sound (optional):** [three tone words, lead instruments, tempo range and what to avoid, or "narration only"]. This directs an original score through the [music brief](music.md#write-the-music-brief-first); it names no track and grants no music rights.
 - **Avoid:** [off-brand aesthetics, clutter, misleading imagery, unsupported claims, fake interfaces, lookalike marks, and distracting motion relevant to this project].
 
 ## Final visual QA
