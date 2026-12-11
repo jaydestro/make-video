@@ -1,0 +1,30 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.29/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.29",
+  "version": "1.11.0",
+  "id": "1e5ec8d1-93b6-4b31-acca-5489b8aadcb6",
+  "developer": {
+    "name": "make-video contributors",
+    "websiteUrl": "https://github.com/jaydestro/make-video",
+    "privacyUrl": "https://github.com/jaydestro/make-video/blob/main/docs/privacy.md",
+    "termsOfUseUrl": "https://github.com/jaydestro/make-video/blob/main/LICENSE"
+  },
+  "name": {
+    "short": "Make Video",
+    "full": "Make Video for Microsoft 365 Copilot"
+  },
+  "description": {
+    "short": "Create a narrated video from an article, script, or idea.",
+    "full": "Guides Microsoft 365 Copilot through the make-video skill: a readiness check, a guided interview, or a public-article video. The packaged skill includes its references and scripts. Copilot Chat cannot install packages, call the network, or encode video inside the skill sandbox, so a finished MP4 still needs a host that can export speech and encode. This package does not add a connector or collect data."
+  },
+  "icons": {
+    "color": "color.png",
+    "outline": "outline.png"
+  },
+  "accentColor": "#8B2030",
+  "agentSkills": [
+    {
+      "folder": "skills/make-video"
+    }
+  ]
+}

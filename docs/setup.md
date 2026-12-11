@@ -1,6 +1,6 @@
 # Setup, voices, and workspace preferences
 
-Start with the [installation and onboarding steps](../README.md#install-for-your-agent-and-onboard). The installers provide the skill and its optional helpers, not a speech model or encoder. Skills CLI uses `skills-lock.json`; APM uses `apm.yml` and `apm.lock.yaml`. Updating with APM reviews all dependencies in the project. Use one manager per copy.
+Start with the [installation and onboarding steps](../README.md#install-for-your-agent-and-onboard). For Microsoft 365 Copilot, use the [app package and personal skill ZIP](m365.md) instead of a chat install command. The installers provide the skill and its optional helpers, not a speech model or encoder. Skills CLI uses `skills-lock.json`; APM uses `apm.yml` and `apm.lock.yaml`. Updating with APM reviews all dependencies in the project. Use one manager per copy.
 
 For a manual install, copy the complete `make-video` folder into `.github/skills/` for Copilot, `.claude/skills/` for Claude Code, or `.agents/skills/` for Codex or Cursor. Reload skills or start a new chat. Update by replacing the whole folder. If your host has no skill picker, attach the folder and say `Follow this skill to make a narrated video.` To deliver an MP4 the session needs exportable speech (or a supplied recording), an encoder, and a way to return files. A text-only session can still prepare a script and storyboard.
 
