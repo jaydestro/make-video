@@ -42,5 +42,6 @@ class M365Plugin(unittest.TestCase):
                 self.assertIsNone(skill.testzip())
                 self.assertIn("SKILL.md", skill.namelist())
                 self.assertNotIn("skills/make-video/SKILL.md", skill.namelist())
-                self.assertTrue(skill.read("SKILL.md").startswith(b"---\n"))
+                with skill.open("SKILL.md") as document:
+                    self.assertIn(document.readline(), (b"---\n", b"---\r\n"))
                 self.assertEqual(skill.read("LICENSE.txt"), (ROOT / ".github/skills/make-video/LICENSE").read_bytes())
