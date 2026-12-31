@@ -6,6 +6,10 @@ Version numbers below refer to published Claude Code plugin releases unless mark
 
 - Add a Microsoft 365 Copilot app package and a personal Copilot Chat skill ZIP. Build both with `python scripts/package_m365_plugin.py --out dist`. See [Install in Microsoft 365 Copilot](docs/m365.md). The package does not add speech or encoding inside the Copilot Chat sandbox, and the full skill is over Copilot Cowork's 20-file companion cap.
 
+## 1.11.1 (unreleased)
+
+- Document the tested native Windows ARM64 setup for local Kokoro narration and the five-second FFmpeg proof. No dependency pins changed.
+
 ## 1.11.0 (unreleased)
 
 - Add [music direction and scoring](.github/skills/make-video/references/music.md). Before composing, the agent writes a music brief (role, tone words, a plain-language description, tempo, harmony, instruments, sections and hit points), scores to the storyboard's cuts, keeps melody out of the narration's way and ends on the final hold.

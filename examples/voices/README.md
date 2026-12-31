@@ -23,6 +23,8 @@ Each synthesis stages a verified snapshot and needs about 354 MB of free tempora
 
 **Windows (PowerShell)**
 
+Native Windows ARM64 was tested with Python 3.13.17, the same Kokoro lock, and an ARM64 FFmpeg build. On ARM64, use `py -V:3.13-arm64` in place of `py -3.13`; see the [operator setup guide](../../.github/skills/make-video/references/readiness.md#operator-only-setup-handoff) for an isolated Python install and the five-second proof.
+
 ```powershell
 py -3.13 -m venv .local\kokoro\env
 & .\.local\kokoro\env\Scripts\Activate.ps1
